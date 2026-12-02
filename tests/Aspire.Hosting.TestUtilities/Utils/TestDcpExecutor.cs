@@ -39,10 +39,16 @@ internal sealed class TestDcpExecutor : IDcpExecutor
 
     public Task RunApplicationAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
+    /// <summary>
+    /// Called from <see cref="StartResourceAsync"/> after the start is recorded, so tests can observe resource state at
+    /// the moment the start reaches DCP.
+    /// </summary>
+    public Func<IResourceReference, CancellationToken, Task>? OnStartResourceAsync { get; set; }
+
     public Task StartResourceAsync(IResourceReference resourceReference, CancellationToken cancellationToken)
     {
         _startedResources.Enqueue(resourceReference.DcpResourceName);
-        return Task.CompletedTask;
+        return OnStartResourceAsync?.Invoke(resourceReference, cancellationToken) ?? Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

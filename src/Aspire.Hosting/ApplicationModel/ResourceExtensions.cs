@@ -165,6 +165,40 @@ public static class ResourceExtensions
     }
 
     /// <summary>
+    /// Gets the value of a start argument used for the current or most recent start of the resource.
+    /// </summary>
+    /// <param name="resource">The resource configured with start arguments.</param>
+    /// <param name="name">The name of the start argument.</param>
+    /// <returns>The argument value, or the input's default value if the resource hasn't been started with the start command yet.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="resource"/> or <paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the resource has no start arguments configured.</exception>
+    /// <exception cref="ArgumentException">Thrown when the resource has no start argument named <paramref name="name"/>.</exception>
+    /// <remarks>
+    /// Start arguments are configured with <see cref="ResourceBuilderExtensions.WithStartArguments{T}(IResourceBuilder{T}, IReadOnlyList{InteractionInput}, Func{InputsDialogValidationContext, Task}?)"/>.
+    /// The values are stored before the resource is started, so this method can be called from environment and
+    /// command-line argument callbacks. In publish mode the resource isn't started, so the default values are returned.
+    /// </remarks>
+    [Experimental("ASPIRESTARTARGUMENTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "No ATS capability targets a raw IResource; a polyglot accessor on callback contexts is an open design question.")]
+    public static string? GetStartArgumentValue(this IResource resource, string name)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        ArgumentNullException.ThrowIfNull(name);
+
+        if (!resource.TryGetLastAnnotation<StartArgumentsAnnotation>(out var annotation))
+        {
+            throw new InvalidOperationException($"Resource '{resource.Name}' has no start arguments. Configure them with {nameof(ResourceBuilderExtensions.WithStartArguments)}.");
+        }
+
+        if (!annotation.Values.TryGetValue(name, out var value))
+        {
+            throw new ArgumentException($"Resource '{resource.Name}' has no start argument named '{name}'.", nameof(name));
+        }
+
+        return value;
+    }
+
+    /// <summary>
     /// Get the environment variables from the given resource.
     /// </summary>
     /// <param name="resource">The resource to get the environment variables from.</param>

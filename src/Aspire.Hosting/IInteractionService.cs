@@ -378,6 +378,27 @@ public sealed class InteractionInput
 
     internal void SetDynamicLoading(InputLoadOptions? dynamicLoading) => _dynamicLoading = dynamicLoading;
 
+    // Copies the definition only. Files, validation errors and loading state belong to a single interaction.
+    internal InteractionInput CloneDefinition(string? value, bool required) => new()
+    {
+        Name = Name,
+        Label = Label,
+        Description = Description,
+        EnableDescriptionMarkdown = EnableDescriptionMarkdown,
+        InputType = InputType,
+        Required = required,
+        Options = Options,
+        DynamicLoading = DynamicLoading,
+        Value = value,
+        Placeholder = Placeholder,
+        AllowCustomChoice = AllowCustomChoice,
+        Disabled = Disabled,
+        MaxLength = MaxLength,
+        AllowMultipleFiles = AllowMultipleFiles,
+        FileFilter = FileFilter,
+        MaxFileSize = MaxFileSize
+    };
+
     /// <summary>
     /// Gets or sets the name for the input. Used for accessing inputs by name from a keyed collection.
     /// </summary>

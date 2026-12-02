@@ -13,6 +13,9 @@ namespace Aspire.Hosting.ApplicationModel;
 [DebuggerDisplay("Type = {GetType().Name,nq}, Name = {Name}")]
 public sealed class ResourceCommandAnnotation : IResourceAnnotation
 {
+    private readonly IReadOnlyList<InteractionInput> _arguments;
+    private readonly Func<IReadOnlyList<InteractionInput>>? _argumentsProvider;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ResourceCommandAnnotation"/> class.
     /// </summary>
@@ -65,7 +68,8 @@ public sealed class ResourceCommandAnnotation : IResourceAnnotation
         bool isHighlighted,
         ResourceCommandVisibility visibility = ResourceCommandVisibility.UI | ResourceCommandVisibility.Api,
         Func<InputsDialogValidationContext, Task>? validateArguments = null,
-        CommandProgressOptions? progress = null)
+        CommandProgressOptions? progress = null,
+        Func<IReadOnlyList<InteractionInput>>? argumentsProvider = null)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(displayName);
@@ -80,7 +84,8 @@ public sealed class ResourceCommandAnnotation : IResourceAnnotation
 #pragma warning disable CS0618 // Parameter is obsolete but still stored for compatibility.
         Parameter = parameter;
 #pragma warning restore CS0618
-        Arguments = arguments ?? [];
+        _arguments = arguments ?? [];
+        _argumentsProvider = argumentsProvider;
         ValidateArguments = validateArguments;
         ConfirmationMessage = confirmationMessage;
         IconName = iconName;
@@ -135,7 +140,7 @@ public sealed class ResourceCommandAnnotation : IResourceAnnotation
     /// <see cref="InteractionInput.Name"/>.
     /// </para>
     /// </remarks>
-    public IReadOnlyList<InteractionInput> Arguments { get; }
+    public IReadOnlyList<InteractionInput> Arguments => _argumentsProvider?.Invoke() ?? _arguments;
 
     /// <summary>
     /// Gets the callback that validates invocation arguments before the command callback is executed.

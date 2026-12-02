@@ -7062,6 +7062,122 @@ public class DcpExecutorTests(ITestOutputHelper outputHelper)
         Assert.True(exe.Spec.Start);
     }
 
+#pragma warning disable ASPIRESTARTARGUMENTS001 // Start argument APIs are experimental.
+    [Fact]
+    public async Task StartArguments_AutomaticStart_EnvironmentCallbackSeesDefaultValues()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var resource = builder.AddExecutable("CoolProgram", "cool", Environment.CurrentDirectory)
+            .WithStartArguments([new InteractionInput { Name = "language", InputType = InputType.Text, Value = "en" }]);
+        resource.WithEnvironment(context => context.EnvironmentVariables["APP_LANGUAGE"] = resource.Resource.GetStartArgumentValue("language")!);
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        var appExecutor = CreateAppExecutor(app.Services.GetRequiredService<DistributedApplicationModel>(), kubernetesService: kubernetesService);
+
+        await appExecutor.RunApplicationAsync();
+
+        var exe = Assert.Single(GetCreatedExecutablesForResource(kubernetesService, "CoolProgram"));
+        Assert.Equal("en", Assert.Single(exe.Spec.Env!, e => e.Name == "APP_LANGUAGE").Value);
+    }
+
+    [Fact]
+    public async Task StartArguments_ExplicitStart_EnvironmentCallbackSeesStoredValues()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var resource = builder.AddExecutable("CoolProgram", "cool", Environment.CurrentDirectory)
+            .WithExplicitStart()
+            .WithStartArguments([new InteractionInput { Name = "language", InputType = InputType.Text, Value = "en" }]);
+        resource.WithEnvironment(context => context.EnvironmentVariables["APP_LANGUAGE"] = resource.Resource.GetStartArgumentValue("language")!);
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        var appExecutor = CreateAppExecutor(app.Services.GetRequiredService<DistributedApplicationModel>(), kubernetesService: kubernetesService);
+
+        await appExecutor.RunApplicationAsync();
+        Assert.Empty(GetCreatedExecutablesForResource(kubernetesService, "CoolProgram"));
+
+        var annotation = Assert.Single(resource.Resource.Annotations.OfType<StartArgumentsAnnotation>());
+        annotation.SetValues(new InteractionInputCollection([new InteractionInput { Name = "language", InputType = InputType.Text, Value = "de" }]));
+
+        var reference = appExecutor.GetResource(DcpExecutor.GetDcpInstance(resource.Resource, instanceIndex: 0).Name);
+        await appExecutor.StartResourceAsync(reference, CancellationToken.None);
+
+        var exe = Assert.Single(GetCreatedExecutablesForResource(kubernetesService, "CoolProgram"));
+        Assert.Equal("de", Assert.Single(exe.Spec.Env!, e => e.Name == "APP_LANGUAGE").Value);
+    }
+
+    [Fact]
+    public async Task StartArguments_StopAndStart_ReevaluatesCallbacksWithNewValues()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var resource = builder.AddExecutable("CoolProgram", "cool", Environment.CurrentDirectory)
+            .WithStartArguments([new InteractionInput { Name = "language", InputType = InputType.Text, Value = "en" }]);
+        resource
+            .WithEnvironment(context => context.EnvironmentVariables["APP_LANGUAGE"] = resource.Resource.GetStartArgumentValue("language")!)
+            .WithArgs(context => context.Args.Add($"--language={resource.Resource.GetStartArgumentValue("language")}"));
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        var appExecutor = CreateAppExecutor(app.Services.GetRequiredService<DistributedApplicationModel>(), kubernetesService: kubernetesService);
+
+        await appExecutor.RunApplicationAsync();
+
+        var first = Assert.Single(GetCreatedExecutablesForResource(kubernetesService, "CoolProgram"));
+        Assert.Equal("en", Assert.Single(first.Spec.Env!, e => e.Name == "APP_LANGUAGE").Value);
+        Assert.Contains("--language=en", first.Spec.Args!);
+
+        var annotation = Assert.Single(resource.Resource.Annotations.OfType<StartArgumentsAnnotation>());
+        annotation.SetValues(new InteractionInputCollection([new InteractionInput { Name = "language", InputType = InputType.Text, Value = "de" }]));
+
+        var reference = appExecutor.GetResource(first.Metadata.Name);
+        await appExecutor.StopResourceAsync(reference, CancellationToken.None);
+        await appExecutor.StartResourceAsync(reference, CancellationToken.None);
+
+        var restarted = GetCreatedExecutablesForResource(kubernetesService, "CoolProgram").Last();
+        Assert.NotSame(first, restarted);
+        Assert.Equal("de", Assert.Single(restarted.Spec.Env!, e => e.Name == "APP_LANGUAGE").Value);
+        Assert.Contains("--language=de", restarted.Spec.Args!);
+    }
+
+    [Fact]
+    public async Task StartArguments_PersistentExplicitStart_RecreatesWithSubmittedValues()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+        var resource = builder.AddExecutable("CoolProgram", "cool", Environment.CurrentDirectory)
+            .WithPersistentLifetime()
+            .WithExplicitStart()
+            .WithStartArguments([new InteractionInput { Name = "language", InputType = InputType.Text, Value = "en" }]);
+        resource.WithEnvironment(context => context.EnvironmentVariables["APP_LANGUAGE"] = resource.Resource.GetStartArgumentValue("language")!);
+
+        var kubernetesService = new TestKubernetesService();
+        using var app = builder.Build();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AppHost:Sha256"] = "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+        }).Build();
+        var appExecutor = CreateAppExecutor(app.Services.GetRequiredService<DistributedApplicationModel>(), kubernetesService: kubernetesService, configuration: configuration);
+
+        await appExecutor.RunApplicationAsync();
+
+        var registered = Assert.Single(GetCreatedExecutablesForResource(kubernetesService, "CoolProgram"));
+        Assert.False(registered.Spec.Start);
+        Assert.Equal("en", Assert.Single(registered.Spec.Env!, e => e.Name == "APP_LANGUAGE").Value);
+
+        var annotation = Assert.Single(resource.Resource.Annotations.OfType<StartArgumentsAnnotation>());
+        annotation.SetValues(new InteractionInputCollection([new InteractionInput { Name = "language", InputType = InputType.Text, Value = "de" }]));
+
+        var reference = appExecutor.GetResource(DcpExecutor.GetDcpInstance(resource.Resource, instanceIndex: 0).Name);
+        await appExecutor.StartResourceAsync(reference, CancellationToken.None);
+
+        Assert.NotEmpty(kubernetesService.DeletedResources);
+        var started = GetCreatedExecutablesForResource(kubernetesService, "CoolProgram").Last();
+        Assert.True(started.Spec.Start);
+        Assert.True(started.Spec.Persistent);
+        Assert.Equal("de", Assert.Single(started.Spec.Env!, e => e.Name == "APP_LANGUAGE").Value);
+    }
+#pragma warning restore ASPIRESTARTARGUMENTS001
+
     [Fact]
     public async Task PlainExecutable_MultipleLaunchRecipes_ReportsLaunchPlanFailure()
     {

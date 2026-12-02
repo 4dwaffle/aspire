@@ -56,11 +56,12 @@ public sealed class DashboardCommandExecutor(
             return null;
         }
 
-        // A command that asks for confirmation is treated as unavailable: its author wants the user to agree to it, and a
-        // dialog per destroyed enemy wouldn't be that, in the middle of a game.
+        // A command that asks for confirmation or arguments is treated as unavailable: its author wants the user to agree
+        // to it or choose values, and a dialog per destroyed enemy wouldn't be that, in the middle of a game.
         var command = resource.Commands.FirstOrDefault(c => string.Equals(c.Name, commandName, StringComparisons.CommandName));
         if (command is not { State: CommandViewModelState.Enabled } ||
             !string.IsNullOrWhiteSpace(command.ConfirmationMessage) ||
+            !command.ArgumentInputs.IsDefaultOrEmpty ||
             IsExecuting(resource.Name, command.Name))
         {
             return null;

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma warning disable ASPIREPROJECTS001 // ProjectLaunchDefaultsAnnotation is experimental.
+#pragma warning disable ASPIRESTARTARGUMENTS001 // StartArgumentsAnnotation is experimental.
 
 using System.Globalization;
 using System.Text;
@@ -23,12 +24,16 @@ internal static class CommandsConfigurationExtensions
             return;
         }
 
+        resource.TryGetLastAnnotation<StartArgumentsAnnotation>(out var startArguments);
+
         resource.Annotations.Add(new ResourceCommandAnnotation(
             name: KnownResourceCommands.StartCommand,
             displayName: CommandStrings.StartName,
             executeCommand: async context =>
             {
                 var orchestrator = context.Services.GetRequiredService<ApplicationOrchestrator>();
+
+                startArguments?.SetValues(context.Arguments);
 
                 await orchestrator.StartResourceAsync(context.ResourceName, context.CancellationToken).ConfigureAwait(false);
                 return new ExecuteCommandResult { Success = true, Message = string.Format(CultureInfo.InvariantCulture, CommandStrings.ResourceStarted, resource.GetResolvedDisplayResourceName(context.ResourceName)) };
@@ -50,11 +55,14 @@ internal static class CommandsConfigurationExtensions
                 }
             },
             displayDescription: CommandStrings.StartDescription,
+            parameter: null,
             arguments: null,
             confirmationMessage: null,
             iconName: "Play",
             iconVariant: IconVariant.Filled,
-            isHighlighted: true));
+            isHighlighted: true,
+            validateArguments: startArguments?.ValidateArguments,
+            argumentsProvider: startArguments is null ? null : startArguments.CreateCommandArguments));
 
         resource.Annotations.Add(new ResourceCommandAnnotation(
             name: KnownResourceCommands.StopCommand,

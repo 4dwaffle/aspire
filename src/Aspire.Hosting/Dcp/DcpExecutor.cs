@@ -1198,14 +1198,14 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
             switch (resourceReference)
             {
                 // We need to handle explicit start persistent resources specially on first launch as they may already be running, so we need to register them with DCP to discover their status.
-                case RenderedModelResource<Container> { DcpResource.Spec.Start: false } cr when !DcpModelUtilities.ShouldDeferCreateForExplicitStart(cr.ModelResource, cr.DcpResource.Spec.Start):
+                case RenderedModelResource<Container> { DcpResource.Spec.Start: false } cr when CanStartByPatching(cr):
                     await PublishStartingStateAsync().ConfigureAwait(false);
                     await PublishConnectionStringAvailableEventAsync(cr.ModelResource, cancellationToken).ConfigureAwait(false);
                     await _executorEvents.PublishAsync(new OnResourceStartingContext(cancellationToken, resourceType, cr.ModelResource, cr.DcpResourceName)).ConfigureAwait(false);
                     await PatchDcpObjectAsync(cr.DcpResource, static c => c.Spec.Start = true, cancellationToken).ConfigureAwait(false);
                     break;
 
-                case RenderedModelResource<Executable> { DcpResource.Spec.Start: false } er when !DcpModelUtilities.ShouldDeferCreateForExplicitStart(er.ModelResource, er.DcpResource.Spec.Start):
+                case RenderedModelResource<Executable> { DcpResource.Spec.Start: false } er when CanStartByPatching(er):
                     await PublishStartingStateAsync().ConfigureAwait(false);
                     await PublishConnectionStringAvailableEventAsync(er.ModelResource, cancellationToken).ConfigureAwait(false);
                     await _executorEvents.PublishAsync(new OnResourceStartingContext(cancellationToken, resourceType, er.ModelResource, er.DcpResourceName)).ConfigureAwait(false);
@@ -1256,6 +1256,14 @@ internal sealed class DcpExecutor : IDcpExecutor, IDcpObjectFactory, IAsyncDispo
             await _executorEvents.PublishAsync(new OnResourceFailedToStartContext(cancellationToken, resourceType, resourceReference.ModelResource, resourceReference.DcpResourceName, ex.Message)).ConfigureAwait(false);
             throw;
         }
+
+        // A persistent explicit-start object is created at startup with Spec.Start=false, so its callbacks already ran
+        // with the default start arguments. Recreate it instead of patching so the submitted values are applied.
+        static bool CanStartByPatching<T>(RenderedModelResource<T> resource) where T : CustomResource, IKubernetesStaticMetadata =>
+            !DcpModelUtilities.ShouldDeferCreateForExplicitStart(resource.ModelResource, start: false) &&
+#pragma warning disable ASPIRESTARTARGUMENTS001 // StartArgumentsAnnotation is experimental.
+            !resource.ModelResource.HasAnnotationOfType<StartArgumentsAnnotation>();
+#pragma warning restore ASPIRESTARTARGUMENTS001
 
         Task PublishStartingStateAsync()
         {

@@ -107,6 +107,24 @@ public sealed class DashboardCommandExecutorTests
     }
 
     [Fact]
+    public async Task ExecuteGraphGameCommandAsync_ReportsCommandWithArgumentsAsUnavailable()
+    {
+        var executed = 0;
+        var client = new TestDashboardClient(isEnabled: true,
+            executeResourceCommand: (_, _, _, _, _) =>
+            {
+                executed++;
+                return Task.FromResult(new ResourceCommandResponseViewModel { Kind = ResourceCommandResponseKind.Succeeded });
+            });
+        var executor = CreateExecutor(client, out _, out _);
+        var command = CreateCommand(CommandViewModel.StartCommand, argumentInputs: [new ProtoInteractionInput { Name = "language", Label = "Language" }]);
+        var resource = ModelTestHelpers.CreateResource(resourceName: "api", commands: [command]);
+
+        Assert.Null(await executor.ExecuteGraphGameCommandAsync(resource, CommandViewModel.StartCommand, r => r.DisplayName));
+        Assert.Equal(0, executed);
+    }
+
+    [Fact]
     public async Task ExecuteGraphGameCommandAsync_ReportsCommandAsUnavailableOnReadOnlyClient()
     {
         var executed = 0;
@@ -426,7 +444,7 @@ public sealed class DashboardCommandExecutorTests
         }
     }
 
-    private static CommandViewModel CreateCommand(string name = "test-command", CommandViewModelState state = CommandViewModelState.Enabled, string confirmationMessage = "")
+    private static CommandViewModel CreateCommand(string name = "test-command", CommandViewModelState state = CommandViewModelState.Enabled, string confirmationMessage = "", ImmutableArray<ProtoInteractionInput> argumentInputs = default)
     {
         return new CommandViewModel(
             name,
@@ -434,7 +452,7 @@ public sealed class DashboardCommandExecutorTests
             "Test command",
             "Test command description",
             confirmationMessage,
-            ImmutableArray<ProtoInteractionInput>.Empty,
+            argumentInputs.IsDefault ? ImmutableArray<ProtoInteractionInput>.Empty : argumentInputs,
             isHighlighted: false,
             iconName: string.Empty,
             IconVariant.Regular);

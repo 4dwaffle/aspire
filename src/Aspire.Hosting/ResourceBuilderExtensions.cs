@@ -3008,6 +3008,70 @@ public static class ResourceBuilderExtensions
     }
 
     /// <summary>
+    /// Configures the arguments that are requested when the resource is started with the start command.
+    /// </summary>
+    /// <typeparam name="T">The type of the resource.</typeparam>
+    /// <param name="builder">The resource builder.</param>
+    /// <param name="arguments">The arguments requested when the resource is started. The value of each input is used as its default. The inputs are copied.</param>
+    /// <param name="validateArguments">An optional callback that validates the argument values before the resource is started.</param>
+    /// <returns>The <see cref="IResourceBuilder{T}"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="builder"/>, <paramref name="arguments"/> or one of its items is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when an input has no name, uses <see cref="InputType.File"/>, or has the same name as another input.</exception>
+    /// <remarks>
+    /// <para>
+    /// The arguments become the invocation arguments of the resource's start command. Clicking Start in the dashboard
+    /// prompts for them, including for a resource that is waiting on its dependencies, pre-filled with the values used for
+    /// the previous start. API clients such as the Aspire CLI and MCP tools can pass them by name or position.
+    /// </para>
+    /// <para>
+    /// A start that doesn't supply arguments uses the default or previous values. That includes the automatic start with
+    /// the app host, a resource released after waiting on its dependencies, the restart command and non-interactive clients.
+    /// </para>
+    /// <para>
+    /// The values are stored before the resource is started, so environment and command-line argument callbacks can read
+    /// them with <see cref="ResourceExtensions.GetStartArgumentValue(IResource, string)"/>. Values are stored per resource,
+    /// not per replica. <see cref="InputType.SecretText"/> values are never sent back to clients as pre-filled values; leaving
+    /// a secret empty keeps the stored one. In publish mode the resource isn't started, so callbacks see the default values.
+    /// </para>
+    /// <para>
+    /// Calling this method again replaces the previously configured arguments.
+    /// </para>
+    /// <example>
+    /// Prompt for the culture to run a tool with each time it is started from the dashboard:
+    /// <code lang="C#">
+    /// var builder = DistributedApplication.CreateBuilder(args);
+    /// var tool = builder.AddProject&lt;Projects.ReportTool&gt;("reporttool")
+    ///     .WithExplicitStart()
+    ///     .WithStartArguments(
+    ///     [
+    ///         new InteractionInput
+    ///         {
+    ///             Name = "culture",
+    ///             Label = "Culture",
+    ///             InputType = InputType.Choice,
+    ///             Options = [new("en-US", "English"), new("de-DE", "German")],
+    ///             Value = "en-US",
+    ///             Required = true
+    ///         }
+    ///     ]);
+    /// tool.WithEnvironment(context =>
+    /// {
+    ///     context.EnvironmentVariables["APP_CULTURE"] = tool.Resource.GetStartArgumentValue("culture") ?? "en-US";
+    /// });
+    /// </code>
+    /// </example>
+    /// </remarks>
+    [Experimental("ASPIRESTARTARGUMENTS001", UrlFormat = "https://aka.ms/aspire/diagnostics/{0}")]
+    [AspireExportIgnore(Reason = "Exportable shape, but held back until polyglot callbacks can read the values; GetStartArgumentValue targets a raw IResource, which no ATS capability does.")]
+    public static IResourceBuilder<T> WithStartArguments<T>(this IResourceBuilder<T> builder, IReadOnlyList<InteractionInput> arguments, Func<InputsDialogValidationContext, Task>? validateArguments = null) where T : IResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        return builder.WithAnnotation(new StartArgumentsAnnotation(arguments, validateArguments), ResourceAnnotationMutationBehavior.Replace);
+    }
+
+    /// <summary>
     /// Waits for the dependency resource to enter the Exited or Finished state before starting the resource.
     /// </summary>
     /// <typeparam name="T">The type of the resource.</typeparam>
