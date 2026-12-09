@@ -40,11 +40,15 @@ public partial class StaticAssetsTests(ITestOutputHelper testOutputHelper)
         var html = await client.GetStringAsync(DashboardUrls.StructuredLogsBasePath).DefaultTimeout();
 
         var blazorScriptPath = ExtractRequiredFingerprintedAsset(html, BlazorWebScriptRegex());
+        var appHeadScriptPath = ExtractRequiredFingerprintedAsset(html, AppHeadScriptRegex());
         var appScriptPath = ExtractRequiredFingerprintedAsset(html, AppScriptRegex());
+        var appModulesScriptPath = ExtractRequiredFingerprintedAsset(html, AppModulesScriptRegex());
         var themeScriptPath = ExtractRequiredFingerprintedAsset(html, AppThemeScriptRegex());
-        var layoutCssPath = ExtractRequiredFingerprintedAsset(html, LayoutCssRegex());
+        var dashboardCssPath = ExtractRequiredFingerprintedAsset(html, DashboardCssRegex());
 
-        foreach (var assetPath in new[] { blazorScriptPath, appScriptPath, themeScriptPath, layoutCssPath })
+        Assert.DoesNotContain("legacy-styles", html, StringComparison.Ordinal);
+
+        foreach (var assetPath in new[] { blazorScriptPath, appHeadScriptPath, appScriptPath, appModulesScriptPath, themeScriptPath, dashboardCssPath })
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"/{assetPath}");
             request.Headers.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
@@ -98,9 +102,9 @@ public partial class StaticAssetsTests(ITestOutputHelper testOutputHelper)
         using var client = new HttpClient(handler) { BaseAddress = new Uri($"http://{app.FrontendSingleEndPointAccessor().EndPoint}") };
 
         var loginHtml = await client.GetStringAsync(DashboardUrls.LoginUrl()).DefaultTimeout();
-        var layoutCssPath = ExtractRequiredFingerprintedAsset(loginHtml, LayoutCssRegex());
+        var dashboardCssPath = ExtractRequiredFingerprintedAsset(loginHtml, DashboardCssRegex());
 
-        using var cssResponse = await client.GetAsync($"/{layoutCssPath}").DefaultTimeout();
+        using var cssResponse = await client.GetAsync($"/{dashboardCssPath}").DefaultTimeout();
         Assert.Equal(HttpStatusCode.OK, cssResponse.StatusCode);
 
         using var blazorResponse = await client.GetAsync("/_framework/blazor.web.js").DefaultTimeout();
@@ -190,10 +194,10 @@ public partial class StaticAssetsTests(ITestOutputHelper testOutputHelper)
 
         var blazorScriptPath = ExtractRequiredFingerprintedAsset(html, BlazorWebScriptRegex());
         var themeScriptPath = ExtractRequiredFingerprintedAsset(html, AppThemeScriptRegex());
-        var layoutCssPath = ExtractRequiredFingerprintedAsset(html, LayoutCssRegex());
+        var dashboardCssPath = ExtractRequiredFingerprintedAsset(html, DashboardCssRegex());
         var scopedStylesPath = ExtractRequiredFingerprintedAsset(html, ScopedStylesCssRegex());
 
-        foreach (var assetPath in new[] { blazorScriptPath, themeScriptPath, layoutCssPath, scopedStylesPath })
+        foreach (var assetPath in new[] { blazorScriptPath, themeScriptPath, dashboardCssPath, scopedStylesPath })
         {
             using var response = await client.GetAsync($"/{assetPath}").DefaultTimeout();
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -207,6 +211,23 @@ public partial class StaticAssetsTests(ITestOutputHelper testOutputHelper)
 
         await resolver.GetThemeSettingsAsync(CancellationToken.None).DefaultTimeout();
         Assert.Equal($"/{themeScriptPath}", jsRuntime.ImportedModulePath);
+    }
+
+    [Fact]
+    public async Task LegacyRoute_LoadsFingerprintedLegacyScopedStyles()
+    {
+        await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(testOutputHelper);
+        await app.StartAsync().DefaultTimeout();
+
+        using var client = new HttpClient { BaseAddress = new Uri($"http://{app.FrontendSingleEndPointAccessor().EndPoint}") };
+
+        var legacyHtml = await client.GetStringAsync("/legacy/structuredlogs").DefaultTimeout();
+        var legacyCssPath = ExtractRequiredFingerprintedAsset(legacyHtml, LegacyStylesCssRegex());
+
+        using var response = await client.GetAsync($"/{legacyCssPath}").DefaultTimeout();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var content = await response.Content.ReadAsStringAsync().DefaultTimeout();
+        Assert.NotEmpty(content);
     }
 
     [Fact]
@@ -248,14 +269,23 @@ public partial class StaticAssetsTests(ITestOutputHelper testOutputHelper)
     [GeneratedRegex(@"src=""(?<path>_framework/blazor\.web\.[a-z0-9]+\.js)""")]
     private static partial Regex BlazorWebScriptRegex();
 
+    [GeneratedRegex(@"src=""(?<path>js/app-head\.[a-z0-9]+\.js)""")]
+    private static partial Regex AppHeadScriptRegex();
+
     [GeneratedRegex(@"src=""(?<path>js/app\.[a-z0-9]+\.js)""")]
     private static partial Regex AppScriptRegex();
+
+    [GeneratedRegex(@"src=""(?<path>js/app-modules\.[a-z0-9]+\.js)""")]
+    private static partial Regex AppModulesScriptRegex();
 
     [GeneratedRegex(@"src=""(?<path>js/app-theme\.[a-z0-9]+\.js)""")]
     private static partial Regex AppThemeScriptRegex();
 
-    [GeneratedRegex(@"href=""(?<path>css/layout\.[a-z0-9]+\.css)""")]
-    private static partial Regex LayoutCssRegex();
+    [GeneratedRegex(@"href=""(?<path>css/dashboard\.[a-z0-9]+\.css)""")]
+    private static partial Regex DashboardCssRegex();
+
+    [GeneratedRegex(@"href=""(?<path>css/legacy-styles\.[a-z0-9]+\.css)""")]
+    private static partial Regex LegacyStylesCssRegex();
 
     [GeneratedRegex(@"href=""(?<path>Aspire\.Dashboard\.[a-z0-9]+\.styles\.css)""")]
     private static partial Regex ScopedStylesCssRegex();

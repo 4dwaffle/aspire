@@ -17,14 +17,13 @@
     <base href="/" />
     <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css"]" />
-    <link rel="stylesheet" href="@Assets["css/design.css"]" />
-    <link rel="stylesheet" href="@Assets["css/controls.css"]" />
-    <link rel="stylesheet" href="@Assets["css/layout.css"]" />
-    <link rel="stylesheet" href="@Assets["css/highlight.css"]" />
-    <link rel="stylesheet" href="@Assets["css/markdown.css"]" />
+    <link rel="stylesheet" href="@Assets["css/dashboard.css"]" />
     <link rel="stylesheet" href="@Assets["Aspire.Dashboard.styles.css"]" />
-    <script src="@Assets["js/app-theme-bootstrap.js"]"></script>
-    <script src="@Assets["js/app-dashboard-experience.js"]"></script>
+    @if (ShouldLoadLegacyStyles)
+    {
+        <link rel="stylesheet" href="@Assets["css/legacy-styles.css"]" />
+    }
+    <script src="@Assets["js/app-head.js"]"></script>
 
     <HeadOutlet @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
 </head>
@@ -37,12 +36,20 @@
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["js/app.js"]"></script>
-    <script src="@Assets["js/app-reconnect.js"]"></script>
 
     <script src="@Assets["js/app-theme.js"]" type="module"></script>
-    <script src="@Assets["js/app-scroll.js"]" type="module"></script>
-    <script src="@Assets["js/app-tooltips.js"]" type="module"></script>
-    <script src="@Assets["js/app-tag-overflow.js"]" type="module"></script>
+    <script src="@Assets["js/app-modules.js"]" type="module"></script>
     <script src="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.lib.module.js"]" type="module"></script>
 </body>
 </html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private bool ShouldLoadLegacyStyles =>
+        DashboardExperienceComponents.IsLegacyAvailable &&
+        (DashboardOptions.CurrentValue.UI.DisableModernDashboard == true ||
+         (HttpContext?.Request.Path.StartsWithSegments("/legacy", StringComparison.OrdinalIgnoreCase) ?? false) ||
+         string.Equals(HttpContext?.Request.Cookies["Aspire_Dashboard_Experience"], "legacy", StringComparison.OrdinalIgnoreCase));
+}

@@ -1,0 +1,780 @@
+<Project>
+  <!--
+    Build-time CSS/JS minification and bundling for Aspire.Dashboard static web assets.
+    Runs with pure C# via RoslynCodeTaskFactory (no npm/Node required during .NET builds)
+    before StaticWebAssets fingerprinting and Brotli/Gzip compression so source files stay
+    readable while served assets are compact, fingerprinted, and pre-compressed.
+  -->
+
+  <UsingTask TaskName="OptimizeDashboardAssetsTask"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <FilesToMinify ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <Bundles ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <ScopedCssBundlePath ParameterType="System.String" />
+      <LegacyScopedCssOutputPath ParameterType="System.String" />
+      <OutputDirectory ParameterType="System.String" Required="true" />
+      <OptimizedFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="Microsoft.Build.Framework" />
+      <Using Namespace="Microsoft.Build.Utilities" />
+      <Code Type="Class" Language="cs"><![CDATA[
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Utilities;
+
+public sealed class OptimizeDashboardAssetsTask : Microsoft.Build.Utilities.Task
+{
+    public ITaskItem[]? FilesToMinify { get; set; }
+    public ITaskItem[]? Bundles { get; set; }
+    public string? ScopedCssBundlePath { get; set; }
+    public string? LegacyScopedCssOutputPath { get; set; }
+    [Required]
+    public string OutputDirectory { get; set; } = string.Empty;
+    [Output]
+    public ITaskItem[] OptimizedFiles { get; set; } = Array.Empty<ITaskItem>();
+
+    public override bool Execute()
+    {
+        Directory.CreateDirectory(OutputDirectory);
+        var produced = new List<ITaskItem>();
+
+        if (FilesToMinify is not null)
+        {
+            foreach (var item in FilesToMinify)
+            {
+                var srcPath = item.GetMetadata("FullPath");
+                var relPath = item.GetMetadata("TargetRelativePath");
+                if (string.IsNullOrEmpty(relPath))
+                {
+                    relPath = item.ItemSpec;
+                }
+                if (string.IsNullOrEmpty(relPath) || !File.Exists(srcPath))
+                {
+                    continue;
+                }
+
+                var outPath = Path.Combine(OutputDirectory, relPath);
+                var kind = item.GetMetadata("AssetKind");
+                WriteIfChanged(outPath, MinifyByKind(File.ReadAllText(srcPath, Encoding.UTF8), kind));
+
+                var outItem = new TaskItem(outPath);
+                outItem.SetMetadata("SourceSpec", item.ItemSpec);
+                outItem.SetMetadata("TargetRelativePath", relPath);
+                produced.Add(outItem);
+            }
+        }
+
+        if (Bundles is not null)
+        {
+            foreach (var bundle in Bundles)
+            {
+                var relPath = bundle.ItemSpec;
+                var kind = bundle.GetMetadata("AssetKind");
+                var wrapIife = string.Equals(bundle.GetMetadata("WrapIife"), "true", StringComparison.OrdinalIgnoreCase);
+                var wrapAfterFirst = string.Equals(bundle.GetMetadata("WrapAfterFirst"), "true", StringComparison.OrdinalIgnoreCase);
+                var parts = bundle.GetMetadata("Inputs").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+
+                var sb = new StringBuilder();
+                for (var idx = 0; idx < parts.Length; idx++)
+                {
+                    var partPath = parts[idx].Trim();
+                    if (string.IsNullOrEmpty(partPath) || !File.Exists(partPath))
+                    {
+                        continue;
+                    }
+
+                    var content = MinifyByKind(File.ReadAllText(partPath, Encoding.UTF8), kind);
+                    if (sb.Length > 0)
+                    {
+                        sb.Append('\n');
+                    }
+
+                    var shouldWrap = string.Equals(kind, "js", StringComparison.OrdinalIgnoreCase) &&
+                                     (wrapIife || (wrapAfterFirst && idx > 0));
+                    if (shouldWrap)
+                    {
+                        sb.Append("(()=>{\n").Append(content).Append("\n})();");
+                    }
+                    else
+                    {
+                        sb.Append(content);
+                    }
+                }
+
+                var outPath = Path.Combine(OutputDirectory, relPath);
+                WriteIfChanged(outPath, sb.ToString());
+
+                var outItem = new TaskItem(outPath);
+                outItem.SetMetadata("TargetRelativePath", relPath);
+                produced.Add(outItem);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(ScopedCssBundlePath) && File.Exists(ScopedCssBundlePath))
+        {
+            var rawCss = File.ReadAllText(ScopedCssBundlePath!, Encoding.UTF8);
+            var (modernCss, legacyCss) = SplitLegacyScopedCss(rawCss);
+            WriteIfChanged(ScopedCssBundlePath!, MinifyCss(modernCss));
+
+            if (!string.IsNullOrEmpty(LegacyScopedCssOutputPath))
+            {
+                WriteIfChanged(LegacyScopedCssOutputPath!, MinifyCss(legacyCss));
+            }
+        }
+
+        OptimizedFiles = produced.ToArray();
+        return true;
+    }
+
+    private static string MinifyByKind(string content, string kind)
+    {
+        if (string.Equals(kind, "css", StringComparison.OrdinalIgnoreCase))
+        {
+            return MinifyCss(content);
+        }
+
+        if (string.Equals(kind, "js", StringComparison.OrdinalIgnoreCase))
+        {
+            return MinifyJs(content);
+        }
+
+        return content;
+    }
+
+    private static void WriteIfChanged(string path, string content)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        if (File.Exists(path) && string.Equals(File.ReadAllText(path, Encoding.UTF8), content, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    // Scoped CSS bundles emitted by ConcatenateCssFiles delimit each component's CSS with
+    // a header comment of the form: /* /Components/Path/To/File.razor.rz.scp.css */
+    // Split out /* /Components/Legacy/... */ sections so modern dashboard loads never transfer
+    // legacy scoped CSS over the wire.
+    private static (string ModernCss, string LegacyCss) SplitLegacyScopedCss(string css)
+    {
+        const string marker = "/* /Components/";
+        var modern = new StringBuilder(css.Length);
+        var legacy = new StringBuilder();
+
+        var pos = 0;
+        var next = css.IndexOf(marker, StringComparison.Ordinal);
+        if (next < 0)
+        {
+            return (css, string.Empty);
+        }
+
+        // Keep preamble (e.g. @import for FluentUI bundle) in the main bundle.
+        modern.Append(css, 0, next);
+        pos = next;
+
+        while (pos < css.Length)
+        {
+            var end = css.IndexOf(marker, pos + marker.Length, StringComparison.Ordinal);
+            var sliceLen = (end < 0 ? css.Length : end) - pos;
+            var isLegacy = css.IndexOf("/Components/Legacy/", pos, Math.Min(sliceLen, 80), StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (isLegacy)
+            {
+                legacy.Append(css, pos, sliceLen);
+            }
+            else
+            {
+                modern.Append(css, pos, sliceLen);
+            }
+
+            if (end < 0)
+            {
+                break;
+            }
+
+            pos = end;
+        }
+
+        return (modern.ToString(), legacy.ToString());
+    }
+
+    // Token-aware CSS minifier:
+    // - Preserves quoted strings and url(...) contents verbatim.
+    // - Strips /* ... */ comments while avoiding accidental token merging.
+    // - Collapses whitespace and trims safe spaces around punctuation.
+    // - Deliberately preserves spaces around '+' and '-' (required inside calc())
+    //   and before ':' (required for descendant pseudo-class selectors like '.a :hover').
+    private static string MinifyCss(string css)
+    {
+        var sb = new StringBuilder(css.Length);
+        var i = 0;
+        var n = css.Length;
+
+        while (i < n)
+        {
+            var c = css[i];
+            if (c == '"' || c == '\'')
+            {
+                var q = c;
+                sb.Append(c);
+                i++;
+                while (i < n)
+                {
+                    var sc = css[i++];
+                    sb.Append(sc);
+                    if (sc == '\\' && i < n)
+                    {
+                        sb.Append(css[i++]);
+                    }
+                    else if (sc == q)
+                    {
+                        break;
+                    }
+                }
+            }
+            else if (c == '/' && i + 1 < n && css[i + 1] == '*')
+            {
+                i += 2;
+                while (i + 1 < n && !(css[i] == '*' && css[i + 1] == '/'))
+                {
+                    i++;
+                }
+                i = Math.Min(i + 2, n);
+                if (sb.Length > 0 && !char.IsWhiteSpace(sb[sb.Length - 1]))
+                {
+                    sb.Append(' ');
+                }
+            }
+            else if ((c == 'u' || c == 'U') &&
+                     i + 3 < n &&
+                     (css[i + 1] == 'r' || css[i + 1] == 'R') &&
+                     (css[i + 2] == 'l' || css[i + 2] == 'L') &&
+                     css[i + 3] == '(')
+            {
+                sb.Append(css, i, 4);
+                i += 4;
+                while (i < n && char.IsWhiteSpace(css[i]))
+                {
+                    i++;
+                }
+                if (i < n && (css[i] == '"' || css[i] == '\''))
+                {
+                    var q = css[i];
+                    sb.Append(css[i++]);
+                    while (i < n)
+                    {
+                        var sc = css[i++];
+                        sb.Append(sc);
+                        if (sc == '\\' && i < n)
+                        {
+                            sb.Append(css[i++]);
+                        }
+                        else if (sc == q)
+                        {
+                            break;
+                        }
+                    }
+                    while (i < n && char.IsWhiteSpace(css[i]))
+                    {
+                        i++;
+                    }
+                    if (i < n && css[i] == ')')
+                    {
+                        sb.Append(css[i++]);
+                    }
+                }
+                else
+                {
+                    while (i < n && css[i] != ')')
+                    {
+                        if (!char.IsWhiteSpace(css[i]))
+                        {
+                            sb.Append(css[i]);
+                        }
+                        i++;
+                    }
+                    if (i < n && css[i] == ')')
+                    {
+                        sb.Append(css[i++]);
+                    }
+                }
+            }
+            else if (char.IsWhiteSpace(c))
+            {
+                while (i < n && char.IsWhiteSpace(css[i]))
+                {
+                    i++;
+                }
+                if (sb.Length > 0 && sb[sb.Length - 1] != ' ')
+                {
+                    sb.Append(' ');
+                }
+            }
+            else
+            {
+                // Trim preceding space before punctuation that never needs a leading space.
+                if (sb.Length > 0 && sb[sb.Length - 1] == ' ' && IsCssNoSpaceBefore(c))
+                {
+                    sb.Length--;
+                }
+                // Drop redundant trailing semicolon right before '}'.
+                if (c == '}' && sb.Length > 0 && sb[sb.Length - 1] == ';')
+                {
+                    sb.Length--;
+                }
+
+                sb.Append(c);
+                i++;
+
+                // Trim following space after punctuation that never needs a trailing space.
+                if (IsCssNoSpaceAfter(c))
+                {
+                    while (i < n && char.IsWhiteSpace(css[i]))
+                    {
+                        i++;
+                    }
+                }
+            }
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    private static bool IsCssNoSpaceBefore(char c) => c is '{' or '}' or ';' or ',' or '>' or '~';
+    private static bool IsCssNoSpaceAfter(char c) => c is '{' or '}' or ';' or ',' or '>' or '~';
+
+    // ASI-safe lexical JS minifier:
+    // - Preserves strings, nested template literals (`...${...}...`), and regex literals verbatim.
+    // - Strips // and /* ... */ comments (keeping a newline when a multi-line comment spans lines).
+    // - Removes blank lines, leading/trailing indentation, and redundant horizontal spaces.
+    // - Keeps newlines between non-empty lines so automatic semicolon insertion (ASI) is preserved.
+    private static string MinifyJs(string src)
+    {
+        var sb = new StringBuilder(src.Length);
+        var i = 0;
+        var n = src.Length;
+        var prevToken = string.Empty;
+        var templateBraceDepths = new Stack<int>();
+
+        void ReadTemplateContent()
+        {
+            while (i < n)
+            {
+                var tc = src[i];
+                if (tc == '\\' && i + 1 < n)
+                {
+                    sb.Append(src[i]).Append(src[i + 1]);
+                    i += 2;
+                    continue;
+                }
+                if (tc == '`')
+                {
+                    sb.Append(tc);
+                    i++;
+                    prevToken = "`";
+                    return;
+                }
+                if (tc == '$' && i + 1 < n && src[i + 1] == '{')
+                {
+                    sb.Append("${");
+                    i += 2;
+                    templateBraceDepths.Push(0);
+                    prevToken = "{";
+                    return;
+                }
+                sb.Append(tc);
+                i++;
+            }
+        }
+
+        while (i < n)
+        {
+            var c = src[i];
+            if (c == '"' || c == '\'')
+            {
+                var q = c;
+                sb.Append(c);
+                i++;
+                while (i < n)
+                {
+                    var sc = src[i++];
+                    sb.Append(sc);
+                    if (sc == '\\' && i < n)
+                    {
+                        sb.Append(src[i++]);
+                    }
+                    else if (sc == q)
+                    {
+                        break;
+                    }
+                }
+                prevToken = q == '"' ? "\"" : "'";
+            }
+            else if (c == '`')
+            {
+                sb.Append(c);
+                i++;
+                ReadTemplateContent();
+            }
+            else if (c == '/' && i + 1 < n && src[i + 1] == '/')
+            {
+                i += 2;
+                while (i < n && src[i] != '\n')
+                {
+                    i++;
+                }
+            }
+            else if (c == '/' && i + 1 < n && src[i + 1] == '*')
+            {
+                i += 2;
+                var hadNewline = false;
+                while (i + 1 < n && !(src[i] == '*' && src[i + 1] == '/'))
+                {
+                    if (src[i] == '\n')
+                    {
+                        hadNewline = true;
+                    }
+                    i++;
+                }
+                i = Math.Min(i + 2, n);
+                if (hadNewline)
+                {
+                    if (sb.Length > 0 && sb[sb.Length - 1] != '\n')
+                    {
+                        if (sb[sb.Length - 1] == ' ')
+                        {
+                            sb.Length--;
+                        }
+                        sb.Append('\n');
+                    }
+                }
+                else if (sb.Length > 0 && sb[sb.Length - 1] != '\n' && sb[sb.Length - 1] != ' ')
+                {
+                    sb.Append(' ');
+                }
+            }
+            else if (c == '/' && CanStartRegex(prevToken))
+            {
+                sb.Append(c);
+                i++;
+                var inCharClass = false;
+                while (i < n)
+                {
+                    var rc = src[i++];
+                    sb.Append(rc);
+                    if (rc == '\\' && i < n)
+                    {
+                        sb.Append(src[i++]);
+                        continue;
+                    }
+                    if (rc == '[')
+                    {
+                        inCharClass = true;
+                    }
+                    else if (rc == ']')
+                    {
+                        inCharClass = false;
+                    }
+                    else if (rc == '/' && !inCharClass)
+                    {
+                        break;
+                    }
+                }
+                while (i < n && char.IsLetter(src[i]))
+                {
+                    sb.Append(src[i++]);
+                }
+                prevToken = "REGEX";
+            }
+            else if (c == '{')
+            {
+                if (templateBraceDepths.Count > 0)
+                {
+                    templateBraceDepths.Push(templateBraceDepths.Pop() + 1);
+                }
+                sb.Append(c);
+                i++;
+                prevToken = "{";
+            }
+            else if (c == '}')
+            {
+                if (templateBraceDepths.Count > 0 && templateBraceDepths.Peek() == 0)
+                {
+                    templateBraceDepths.Pop();
+                    sb.Append(c);
+                    i++;
+                    ReadTemplateContent();
+                }
+                else
+                {
+                    if (templateBraceDepths.Count > 0)
+                    {
+                        templateBraceDepths.Push(templateBraceDepths.Pop() - 1);
+                    }
+                    sb.Append(c);
+                    i++;
+                    prevToken = "}";
+                }
+            }
+            else if (IsJsIdentStart(c) || char.IsDigit(c))
+            {
+                var start = i;
+                while (i < n && (IsJsIdentPart(src[i])))
+                {
+                    i++;
+                }
+                var word = src.Substring(start, i - start);
+                sb.Append(word);
+                prevToken = word;
+            }
+            else if (c == '\r' || c == '\n')
+            {
+                while (i < n && (src[i] == '\r' || src[i] == '\n' || src[i] == ' ' || src[i] == '\t'))
+                {
+                    i++;
+                }
+                if (sb.Length > 0 && sb[sb.Length - 1] != '\n')
+                {
+                    if (sb[sb.Length - 1] == ' ')
+                    {
+                        sb.Length--;
+                    }
+                    sb.Append('\n');
+                }
+            }
+            else if (c == ' ' || c == '\t')
+            {
+                while (i < n && (src[i] == ' ' || src[i] == '\t'))
+                {
+                    i++;
+                }
+                if (sb.Length > 0 && sb[sb.Length - 1] != '\n' && sb[sb.Length - 1] != ' ')
+                {
+                    sb.Append(' ');
+                }
+            }
+            else
+            {
+                if ((c == '+' || c == '-') && i + 1 < n && src[i + 1] == c)
+                {
+                    sb.Append(c).Append(c);
+                    i += 2;
+                    prevToken = c == '+' ? "++" : "--";
+                }
+                else
+                {
+                    sb.Append(c);
+                    i++;
+                    prevToken = c.ToString();
+                }
+            }
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    private static bool IsJsIdentStart(char c) => char.IsLetter(c) || c == '_' || c == '$';
+    private static bool IsJsIdentPart(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '$';
+
+    private static bool CanStartRegex(string prevToken)
+    {
+        if (string.IsNullOrEmpty(prevToken))
+        {
+            return true;
+        }
+
+        if (prevToken.Length == 1)
+        {
+            return prevToken[0] is '=' or '(' or ':' or ',' or ';' or '!' or '&' or '|' or '?' or '{' or '}' or '[' or '+' or '-' or '~' or '^' or '%' or '*' or '<' or '>';
+        }
+
+        return prevToken is "return" or "case" or "throw" or "in" or "of" or "typeof" or "void" or "delete" or "new" or "else" or "do" or "yield" or "await" or "export" or "default";
+    }
+}
+]]></Code>
+    </Task>
+  </UsingTask>
+
+  <PropertyGroup>
+    <_DashboardOptimizedAssetsDir>$(IntermediateOutputPath)optimized-assets\</_DashboardOptimizedAssetsDir>
+    <_DashboardLegacyScopedCssFile>$(_DashboardOptimizedAssetsDir)wwwroot\css\legacy-styles.css</_DashboardLegacyScopedCssFile>
+  </PropertyGroup>
+
+  <Target Name="OptimizeDashboardWwwrootAssets" BeforeTargets="ResolveProjectStaticWebAssets">
+    <ItemGroup>
+      <!-- First-party JS files under wwwroot/js (skip pre-minified third-party *.min.js and bundled-only source scripts) -->
+      <_DashboardWwwrootJsToMinify Include="wwwroot\js\*.js"
+                                   Exclude="wwwroot\js\*.min.js;wwwroot\js\app.js;wwwroot\js\app-reconnect.js;wwwroot\js\app-theme-bootstrap.js;wwwroot\js\app-dashboard-experience.js;wwwroot\js\app-scroll.js;wwwroot\js\app-tooltips.js;wwwroot\js\app-tag-overflow.js">
+        <AssetKind>js</AssetKind>
+      </_DashboardWwwrootJsToMinify>
+
+      <!-- First-party CSS files under wwwroot/css -->
+      <_DashboardWwwrootCssToMinify Include="wwwroot\css\*.css">
+        <AssetKind>css</AssetKind>
+      </_DashboardWwwrootCssToMinify>
+
+      <!-- Bundled startup CSS and JS -->
+      <_DashboardAssetBundles Include="wwwroot\css\dashboard.css">
+        <AssetKind>css</AssetKind>
+        <Inputs>$(MSBuildProjectDirectory)\wwwroot\css\design.css;$(MSBuildProjectDirectory)\wwwroot\css\controls.css;$(MSBuildProjectDirectory)\wwwroot\css\layout.css;$(MSBuildProjectDirectory)\wwwroot\css\highlight.css;$(MSBuildProjectDirectory)\wwwroot\css\markdown.css</Inputs>
+      </_DashboardAssetBundles>
+      <_DashboardAssetBundles Include="wwwroot\js\app-head.js">
+        <AssetKind>js</AssetKind>
+        <WrapIife>true</WrapIife>
+        <Inputs>$(MSBuildProjectDirectory)\wwwroot\js\app-theme-bootstrap.js;$(MSBuildProjectDirectory)\wwwroot\js\app-dashboard-experience.js</Inputs>
+      </_DashboardAssetBundles>
+      <_DashboardAssetBundles Include="wwwroot\js\app.js">
+        <AssetKind>js</AssetKind>
+        <WrapAfterFirst>true</WrapAfterFirst>
+        <Inputs>$(MSBuildProjectDirectory)\wwwroot\js\app.js;$(MSBuildProjectDirectory)\wwwroot\js\app-reconnect.js</Inputs>
+      </_DashboardAssetBundles>
+      <_DashboardAssetBundles Include="wwwroot\js\app-modules.js">
+        <AssetKind>js</AssetKind>
+        <WrapIife>true</WrapIife>
+        <Inputs>$(MSBuildProjectDirectory)\wwwroot\js\app-scroll.js;$(MSBuildProjectDirectory)\wwwroot\js\app-tooltips.js;$(MSBuildProjectDirectory)\wwwroot\js\app-tag-overflow.js</Inputs>
+      </_DashboardAssetBundles>
+    </ItemGroup>
+
+    <OptimizeDashboardAssetsTask
+      FilesToMinify="@(_DashboardWwwrootJsToMinify);@(_DashboardWwwrootCssToMinify)"
+      Bundles="@(_DashboardAssetBundles)"
+      OutputDirectory="$(_DashboardOptimizedAssetsDir)">
+      <Output TaskParameter="OptimizedFiles" ItemName="_OptimizedWwwrootFiles" />
+    </OptimizeDashboardAssetsTask>
+
+    <!-- Replace raw source items in @(Content) with their optimized intermediate copies,
+         and register the generated bundles as static web assets. -->
+    <ItemGroup>
+      <Content Remove="@(_DashboardWwwrootJsToMinify);@(_DashboardWwwrootCssToMinify);wwwroot\js\app.js" />
+      <FileWrites Include="@(_OptimizedWwwrootFiles)" />
+    </ItemGroup>
+
+    <DefineStaticWebAssets
+      CandidateAssets="@(_OptimizedWwwrootFiles)"
+      FingerprintCandidates="$(StaticWebAssetsFingerprintContent)"
+      FingerprintPatterns="@(StaticWebAssetFingerprintPattern)"
+      RelativePathPattern="wwwroot/**"
+      SourceType="Computed"
+      SourceId="$(PackageId)"
+      ContentRoot="$(_DashboardOptimizedAssetsDir)wwwroot\"
+      BasePath="$(StaticWebAssetBasePath)"
+      AssetMergeSource="$(StaticWebAssetMergeTarget)"
+      CopyToOutputDirectory="Never"
+      CopyToPublishDirectory="PreserveNewest">
+      <Output TaskParameter="Assets" ItemName="StaticWebAsset" />
+      <Output TaskParameter="Assets" ItemName="_OptimizedWwwrootStaticWebAssets" />
+    </DefineStaticWebAssets>
+
+    <DefineStaticWebAssetEndpoints
+      CandidateAssets="@(_OptimizedWwwrootStaticWebAssets)"
+      ExistingEndpoints="@(StaticWebAssetEndpoint)"
+      ContentTypeMappings="@(StaticWebAssetContentTypeMapping)"
+      AdditionalEndpointDefinitions="@(StaticWebAssetAdditionalEndpointDefinition)">
+      <Output TaskParameter="Endpoints" ItemName="StaticWebAssetEndpoint" />
+    </DefineStaticWebAssetEndpoints>
+  </Target>
+
+  <Target Name="OptimizeDashboardComponentJsModules" BeforeTargets="ResolveJSModuleStaticWebAssets">
+    <ItemGroup>
+      <_DashboardComponentJsToMinify Include="@(Content);@(None)" Condition="$([System.String]::Copy('%(Identity)').EndsWith('.razor.js', StringComparison.OrdinalIgnoreCase))">
+        <AssetKind>js</AssetKind>
+      </_DashboardComponentJsToMinify>
+    </ItemGroup>
+
+    <OptimizeDashboardAssetsTask
+      Condition="'@(_DashboardComponentJsToMinify)' != ''"
+      FilesToMinify="@(_DashboardComponentJsToMinify)"
+      OutputDirectory="$(_DashboardOptimizedAssetsDir)">
+      <Output TaskParameter="OptimizedFiles" ItemName="_OptimizedComponentJsFiles" />
+    </OptimizeDashboardAssetsTask>
+
+    <ItemGroup Condition="'@(_OptimizedComponentJsFiles)' != ''">
+      <Content Remove="@(_DashboardComponentJsToMinify)" />
+      <None Remove="@(_DashboardComponentJsToMinify)" />
+      <FileWrites Include="@(_OptimizedComponentJsFiles)" />
+    </ItemGroup>
+
+    <DefineStaticWebAssets
+      Condition="'@(_OptimizedComponentJsFiles)' != ''"
+      CandidateAssets="@(_OptimizedComponentJsFiles)"
+      SourceId="$(PackageId)"
+      RelativePathPattern="**/*.razor.js"
+      ContentRoot="$(_DashboardOptimizedAssetsDir)"
+      SourceType="Computed"
+      BasePath="$(StaticWebAssetBasePath)"
+      AssetMergeSource="$(StaticWebAssetMergeTarget)"
+      FingerprintCandidates="$(StaticWebAssetsFingerprintContent)"
+      FingerprintPatterns="@(StaticWebAssetFingerprintPattern)"
+      CopyToOutputDirectory="Never"
+      CopyToPublishDirectory="PreserveNewest">
+      <Output TaskParameter="Assets" ItemName="StaticWebAsset" />
+      <Output TaskParameter="Assets" ItemName="_OptimizedComponentJsStaticWebAssets" />
+    </DefineStaticWebAssets>
+
+    <DefineStaticWebAssetEndpoints
+      Condition="'@(_OptimizedComponentJsStaticWebAssets)' != ''"
+      CandidateAssets="@(_OptimizedComponentJsStaticWebAssets)"
+      ExistingEndpoints="@(StaticWebAssetEndpoint)"
+      ContentTypeMappings="@(StaticWebAssetContentTypeMapping)">
+      <Output TaskParameter="Endpoints" ItemName="StaticWebAssetEndpoint" />
+    </DefineStaticWebAssetEndpoints>
+  </Target>
+
+  <Target Name="OptimizeDashboardScopedCssBundle"
+          AfterTargets="BundleScopedCssFiles"
+          BeforeTargets="ResolveBundledCssAssets"
+          Condition="'$(DisableScopedCssBundling)' != 'true' and Exists('$(_ScopedCssOutputPath)')">
+    <OptimizeDashboardAssetsTask
+      ScopedCssBundlePath="$(_ScopedCssOutputPath)"
+      LegacyScopedCssOutputPath="$(_DashboardLegacyScopedCssFile)"
+      OutputDirectory="$(_DashboardOptimizedAssetsDir)" />
+
+    <ItemGroup Condition="Exists('$(_DashboardLegacyScopedCssFile)')">
+      <_LegacyScopedCssCandidate Include="$(_DashboardLegacyScopedCssFile)" />
+      <FileWrites Include="$(_DashboardLegacyScopedCssFile)" />
+    </ItemGroup>
+
+    <DefineStaticWebAssets
+      Condition="'@(_LegacyScopedCssCandidate)' != ''"
+      CandidateAssets="@(_LegacyScopedCssCandidate)"
+      FingerprintCandidates="$(StaticWebAssetsFingerprintContent)"
+      FingerprintPatterns="@(StaticWebAssetFingerprintPattern)"
+      RelativePathPattern="wwwroot/**"
+      SourceType="Computed"
+      SourceId="$(PackageId)"
+      ContentRoot="$(_DashboardOptimizedAssetsDir)wwwroot\"
+      BasePath="$(StaticWebAssetBasePath)"
+      AssetMergeSource="$(StaticWebAssetMergeTarget)"
+      CopyToOutputDirectory="Never"
+      CopyToPublishDirectory="PreserveNewest">
+      <Output TaskParameter="Assets" ItemName="StaticWebAsset" />
+      <Output TaskParameter="Assets" ItemName="_LegacyScopedCssStaticWebAsset" />
+    </DefineStaticWebAssets>
+
+    <DefineStaticWebAssetEndpoints
+      Condition="'@(_LegacyScopedCssStaticWebAsset)' != ''"
+      CandidateAssets="@(_LegacyScopedCssStaticWebAsset)"
+      ExistingEndpoints="@(StaticWebAssetEndpoint)"
+      ContentTypeMappings="@(StaticWebAssetContentTypeMapping)"
+      AdditionalEndpointDefinitions="@(StaticWebAssetAdditionalEndpointDefinition)">
+      <Output TaskParameter="Endpoints" ItemName="StaticWebAssetEndpoint" />
+    </DefineStaticWebAssetEndpoints>
+  </Target>
+</Project>
