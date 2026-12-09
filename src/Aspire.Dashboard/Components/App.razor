@@ -13,8 +13,9 @@
     <meta name="dotnet-runtime-mode" content="@VersionHelpers.RuntimeMode" />
     <meta name="aspire-dashboard-legacy-available" content="@DashboardExperienceComponents.IsLegacyAvailable.ToString().ToLowerInvariant()" />
     <meta name="aspire-dashboard-default-experience" content="@(DashboardExperienceComponents.IsLegacyAvailable && DashboardOptions.CurrentValue.UI.DisableModernDashboard == true ? "legacy" : "modern")" />
+    <meta name="aspire-imask-url" content="@Assets["js/imask-7.6.1.min.js"]" />
     <base href="/" />
-    <link rel="icon" type="image/x-icon" href="@Assets["favicon.ico"]" />
+    <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
     <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css"]" />
     <link rel="stylesheet" href="@Assets["css/design.css"]" />
     <link rel="stylesheet" href="@Assets["css/controls.css"]" />
@@ -34,7 +35,6 @@
        layout so the pages of both experiences, and every layout, get it. *@
     <aspire-tooltip-provider></aspire-tooltip-provider>
     <ReconnectModal />
-    <script src="@Assets["js/imask-7.6.1.min.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["js/app.js"]"></script>
     <script src="@Assets["js/app-reconnect.js"]"></script>

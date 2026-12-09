@@ -4,7 +4,7 @@ The Aspire Dashboard bundles a few JavaScript libraries.
 
 ## IMask
 
-`imask-7.6.1.min.js` is the browser build from the `imask@7.6.1` npm package. It is loaded before Blazor because Fluent UI Blazor's `FluentNumberInput` checks for the global `IMask` object and otherwise attempts to load the library from a CDN. The dashboard bundles it locally so number inputs work offline and with the dashboard's `script-src 'self'` content security policy.
+`imask-7.6.1.min.js` is the browser build from the `imask@7.6.1` npm package. Fluent UI Blazor's `FluentNumberInput` and masked inputs check for the global `IMask` object inside `Microsoft.FluentUI.Blazor.Components.TextMasked` and otherwise attempt to load the library from a CDN. The dashboard bundles it locally, exposes its fingerprinted URL via `<meta name="aspire-imask-url">`, and lazily loads it in `app.js` on first `TextMasked` invocation so number inputs work offline and with the dashboard's `script-src 'self'` content security policy without paying the download cost on initial load.
 
 ## Plotly
 

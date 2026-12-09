@@ -269,7 +269,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
                     Tooltip: ColumnsLoc[nameof(Dashboard.Resources.Columns.HiddenResourceIconTooltip)].Value),
                 ResourceGraphMapper.GetGameStrings(Loc));
 
-            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, ResourceLayout is not null);
+            await _jsModule.InvokeVoidAsync("initializeResourcesGraph", _resourcesInteropReference, graphIcons, ResourceLayout is not null, $"/{Assets["js/app-resourcegraph-game.js"]}");
             _graphInitialized = true;
             await UpdateResourceGraphResourcesAsync();
         }

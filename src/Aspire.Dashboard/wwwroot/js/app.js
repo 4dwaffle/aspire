@@ -815,3 +815,68 @@ window.downloadStreamAsFile = async function (fileName, contentStreamReference) 
     anchorElement.remove();
     URL.revokeObjectURL(url);
 };
+
+// Fluent UI Blazor's FluentNumberInput and masked text inputs call
+// Microsoft.FluentUI.Blazor.Components.TextMasked.applyNumberMask / applyPatternMask,
+// which check for globalThis.IMask and otherwise try to load IMask from unpkg.com (blocked
+// offline and by our script-src 'self' CSP). Wrap those entry points so the locally bundled,
+// fingerprinted imask-7.6.1.min.js is loaded lazily on first use instead of on every page load.
+let imaskLoadPromise = null;
+function ensureIMaskLoaded() {
+    if (window.IMask) {
+        return Promise.resolve(window.IMask);
+    }
+
+    if (!imaskLoadPromise) {
+        const imaskUrl = document.querySelector('meta[name="aspire-imask-url"]')?.getAttribute('content');
+        if (!imaskUrl) {
+            return Promise.reject(new Error('Missing aspire-imask-url meta tag.'));
+        }
+
+        imaskLoadPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = imaskUrl;
+            script.onload = () => {
+                if (window.IMask) {
+                    resolve(window.IMask);
+                } else {
+                    imaskLoadPromise = null;
+                    reject(new Error('Bundled IMask script loaded without defining window.IMask.'));
+                }
+            };
+            script.onerror = () => {
+                imaskLoadPromise = null;
+                reject(new Error(`Failed to load bundled IMask script from '${imaskUrl}'.`));
+            };
+            document.head.appendChild(script);
+        });
+    }
+
+    return imaskLoadPromise;
+}
+
+function wrapFluentTextMasked() {
+    const textMasked = window.Microsoft?.FluentUI?.Blazor?.Components?.TextMasked;
+    if (!textMasked || textMasked.__aspireIMaskWrapped) {
+        return;
+    }
+
+    textMasked.__aspireIMaskWrapped = true;
+    for (const methodName of ['applyNumberMask', 'applyPatternMask']) {
+        const original = textMasked[methodName];
+        if (typeof original === 'function') {
+            textMasked[methodName] = async function (...args) {
+                await ensureIMaskLoaded();
+                return original.apply(this, args);
+            };
+        }
+    }
+}
+
+// Fluent UI's lib.module.js executes as a deferred ES module before DOMContentLoaded fires,
+// registering window.Microsoft.FluentUI.Blazor.Components.TextMasked at top level.
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', wrapFluentTextMasked, { once: true });
+} else {
+    wrapFluentTextMasked();
+}
