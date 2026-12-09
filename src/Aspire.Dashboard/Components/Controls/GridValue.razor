@@ -9,13 +9,13 @@
     @if (EnableMasking && IsMasked)
     {
         var mask = DashboardUIHelpers.GetMaskingText(length: 8);
-        <span class="grid-value masked" id="@_cellTextId" data-tooltip="@(ShowToolTip && ToolTip is not null ? mask.Text : null)">
+        <span class="grid-value masked" data-tooltip="@(ShowToolTip && ToolTip is not null ? mask.Text : null)">
             @mask.MarkupString
         </span>
     }
     else
     {
-        <span class="grid-value" data-tooltip="@(ShowToolTip ? ToolTip ?? Value : null)" id="@_cellTextId" @onkeydown:stopPropagation="true">
+        <span class="grid-value" data-tooltip="@(ShowToolTip ? ToolTip ?? Value : null)" data-stop-link-click="@(StopClickPropagation && _hasUrlLinks ? "" : null)" @onkeydown:stopPropagation="true">
             @if (ContentBeforeValue == null && ContentAfterValue == null && string.IsNullOrEmpty(Value))
             {
                 <span class="empty-data"></span>
@@ -50,14 +50,16 @@
     <div @onclick:stopPropagation="true" @onkeydown:stopPropagation="true" class="button-container">
 
         <span class="defaultHidden">
-            <FluentButton Appearance="ButtonAppearance.Transparent"
-                          IconOnly="true"
-                          Disabled="@(ValueToVisualize is null && Value is null)"
-                          OnClick="OpenTextVisualizerAsync"
-                          aria-label="@DialogsLoc[nameof(Dialogs.OpenInTextVisualizer)]"
-                          Class="grid-value-visualizer-button">
-                <FluentIcon Icon="Icons.Regular.Size16.SlideSearch" Color="Color.Custom" CustomColor="currentColor" />
-            </FluentButton>
+            <fluent-button class="grid-value-visualizer-button"
+                           icon-only
+                           appearance="transparent"
+                           disabled="@(ValueToVisualize is null && Value is null)"
+                           role="button"
+                           tabindex="@(ValueToVisualize is null && Value is null ? null : "0")"
+                           aria-label="@DialogsLoc[nameof(Dialogs.OpenInTextVisualizer)]"
+                           @onclick="OpenTextVisualizerAsync">
+                <svg style="width: 16px; fill: currentColor;" focusable="false" viewBox="0 0 16 16" aria-hidden="true"><use href="#ai-slide-search-16"></use></svg>
+            </fluent-button>
         </span>
 
         @if (ContentInButtonArea is not null)

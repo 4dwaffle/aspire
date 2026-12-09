@@ -116,11 +116,13 @@ public partial class GridValue
     public required DashboardDialogService DialogService { get; init; }
 
     // Row actions use the button's neutral text color (see GridValue.razor.css) rather than the brand color.
-    private readonly Icon _maskIcon = new Icons.Regular.Size16.EyeOff().WithColor("currentColor");
-    private readonly Icon _unmaskIcon = new Icons.Regular.Size16.Eye().WithColor("currentColor");
-    private readonly string _cellTextId = $"celltext-{Guid.NewGuid():N}";
+    private static readonly Icon s_maskIcon = new Icons.Regular.Size16.EyeOff().WithColor("currentColor");
+    private static readonly Icon s_unmaskIcon = new Icons.Regular.Size16.Eye().WithColor("currentColor");
+    private readonly Icon _maskIcon = s_maskIcon;
+    private readonly Icon _unmaskIcon = s_unmaskIcon;
     private string? _value;
     private string? _formattedValue;
+    private bool _hasUrlLinks;
     private Dictionary<string, object>? _componentParameters;
 
     protected override void OnInitialized()
@@ -138,24 +140,12 @@ public partial class GridValue
             if (UrlParser.TryParse(_value, WebUtility.HtmlEncode, out var modifiedText))
             {
                 _formattedValue = modifiedText;
+                _hasUrlLinks = true;
             }
             else
             {
                 _formattedValue = WebUtility.HtmlEncode(_value);
-            }
-        }
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-        {
-            // If the value and formatted value are different then there are hrefs in the text.
-            // Add a click event to the cell text that stops propagation if a href is clicked.
-            // This prevents details view from opening when the value is in a main page grid.
-            if (StopClickPropagation && _value != _formattedValue)
-            {
-                await JS.InvokeVoidAsync("setCellTextClickHandler", _cellTextId);
+                _hasUrlLinks = false;
             }
         }
     }
@@ -169,7 +159,7 @@ public partial class GridValue
         await IsMaskedChanged.InvokeAsync(IsMasked);
     }
 
-    private async Task OpenTextVisualizerAsync()
+    internal async Task OpenTextVisualizerAsync()
     {
         await TextVisualizerDialog.OpenDialogAsync(new OpenTextVisualizerDialogOptions
         {

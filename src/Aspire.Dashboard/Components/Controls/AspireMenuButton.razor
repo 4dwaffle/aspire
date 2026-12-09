@@ -1,32 +1,39 @@
 ﻿@namespace Aspire.Dashboard.Components
-@using System.Collections.Immutable
+@using Microsoft.FluentUI.AspNetCore.Components.Extensions
 @inherits FluentComponentBase
 
 @{
     var hasText = !string.IsNullOrWhiteSpace(Text);
     var iconOnly = !hasText && IconStart is null;
-    var additionalButtonAttributes = new Dictionary<string, object>(AdditionalAttributes ?? ImmutableDictionary<string, object>.Empty)
-    {
-        { "onkeydown", (KeyboardEventArgs args) => OnKeyDown(args) },
-        { "aria-haspopup", "menu" },
-        { "aria-expanded", _visible ? "true" : "false" },
-        // fluent-button adds role="button" only once its custom element upgrades. Until then, aria-haspopup and
-        // aria-expanded sit on an element with no role, which assistive technologies and axe treat as invalid, for
-        // example on rows that were just rendered.
-        { "role", "button" }
-    };
+    var additionalButtonAttributes = BuildButtonAttributes();
+    var currentIcon = CurrentIcon;
+    var currentIconSize = (int)currentIcon.Size;
+    var currentIconStyle = AspireIcon.GetStyle(currentIcon, color: IconColor, customColor: IconColor == Color.Custom ? IconCustomColor : null);
+    var currentIconSymbolId = AspireIcon.TryGetSpriteSymbolId(currentIcon);
 }
 
 <div class="aspire-menu-button">
-    <FluentButton Id="@MenuButtonId" data-tooltip="@Title" aria-label="@Title" Appearance="@ButtonAppearance" IconOnly="@iconOnly" @onclick="ToggleMenu" Disabled="@_disabled" @attributes="@additionalButtonAttributes" Class="@ButtonClass">
+    <fluent-button id="@MenuButtonId"
+                   class="@ButtonClass"
+                   appearance="@ButtonAppearance.ToAttributeValue()"
+                   icon-only="@iconOnly"
+                   disabled="@_disabled"
+                   data-tooltip="@Title"
+                   aria-label="@Title"
+                   tabindex="@(_disabled ? null : "0")"
+                   @onclick="ToggleMenu"
+                   @attributes="@additionalButtonAttributes">
         @if (IconStart is not null)
         {
-            <FluentIcon Class="@IconStartClass" Value="@IconStart" Color="@IconStartColor" CustomColor="@IconStartCustomColor" Slot="start" />
+            var startSize = (int)IconStart.Size;
+            var startStyle = AspireIcon.GetStyle(IconStart, color: IconStartColor, customColor: IconStartCustomColor);
+            var startSymbolId = AspireIcon.TryGetSpriteSymbolId(IconStart);
+            <svg class="@IconStartClass" style="@startStyle" slot="start" focusable="false" viewBox="@($"0 0 {startSize} {startSize}")" aria-hidden="true">@if (startSymbolId is not null){<use href="@($"#{startSymbolId}")"></use>}else{@((MarkupString)IconStart.Content)}</svg>
         }
 
         @if (!hasText)
         {
-            <FluentIcon Value="@CurrentIcon" Color="@IconColor" CustomColor="@(IconColor == Color.Custom ? IconCustomColor : null)" />
+            <svg style="@currentIconStyle" focusable="false" viewBox="@($"0 0 {currentIconSize} {currentIconSize}")" aria-hidden="true">@if (currentIconSymbolId is not null){<use href="@($"#{currentIconSymbolId}")"></use>}else{@((MarkupString)currentIcon.Content)}</svg>
         }
         else
         {
@@ -34,10 +41,10 @@
 
             @if (!HideIcon)
             {
-                <FluentIcon Value="@CurrentIcon" Color="@IconColor" CustomColor="@(IconColor == Color.Custom ? IconCustomColor : null)" Slot="end" />
+                <svg style="@currentIconStyle" slot="end" focusable="false" viewBox="@($"0 0 {currentIconSize} {currentIconSize}")" aria-hidden="true">@if (currentIconSymbolId is not null){<use href="@($"#{currentIconSymbolId}")"></use>}else{@((MarkupString)currentIcon.Content)}</svg>
             }
         }
-    </FluentButton>
+    </fluent-button>
     @* Render lazily because FluentMenu is expensive: building menu items and initializing its JavaScript interop add significant overhead when many menu buttons are displayed. *@
     @if (_renderMenu)
     {

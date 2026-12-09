@@ -1,0 +1,85 @@
+@namespace Aspire.Dashboard.Components
+@using System.Collections.Frozen
+@using Microsoft.FluentUI.AspNetCore.Components
+@using Microsoft.FluentUI.AspNetCore.Components.Extensions
+@using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons
+
+@* Lightweight SVG icon renderer for hot/repeated UI surfaces (data grid rows, menu buttons, resource list).
+   Unlike FluentIcon, this avoids allocating a FluentComponentBase @ref ElementReference (eliminating an
+   incompressible 36-byte _bl_<GUID> attribute per icon) and references shared <symbol> definitions via
+   <use href="#..."/> for frequently repeated icons so SVG path data is sent once per circuit instead of per row. *@
+<svg class="@Class"
+     style="@ComputedStyle"
+     slot="@Slot"
+     focusable="false"
+     viewBox="@($"0 0 {(int)Value.Size} {(int)Value.Size}")"
+     aria-hidden="true"
+     @attributes="AdditionalAttributes">@if (TryGetSpriteSymbolId(Value) is { } symbolId){<use href="@($"#{symbolId}")"></use>}else{@((MarkupString)Value.Content)}</svg>
+
+@code {
+    internal readonly record struct SpriteIconEntry(string SymbolId, Icon Icon);
+
+    internal static readonly SpriteIconEntry[] SpriteIcons =
+    [
+        new("ai-slide-search-16", new Icons.Regular.Size16.SlideSearch()),
+        new("ai-more-h-16", new Icons.Regular.Size16.MoreHorizontal()),
+        new("ai-more-h-20", new Icons.Regular.Size20.MoreHorizontal()),
+        new("ai-error-16", new Icons.Filled.Size16.ErrorCircle()),
+        new("ai-warn-16", new Icons.Filled.Size16.Warning()),
+        new("ai-open-16", new Icons.Regular.Size16.Open()),
+        new("ai-eye-16", new Icons.Regular.Size16.Eye()),
+        new("ai-eye-off-16", new Icons.Regular.Size16.EyeOff()),
+        new("ai-data-usage-16", new Icons.Filled.Size16.DataUsage()),
+    ];
+
+    private static readonly FrozenDictionary<(string Name, IconSize Size, IconVariant Variant), string> s_spriteIds =
+        SpriteIcons.ToFrozenDictionary(
+            entry => (entry.Icon.Name, entry.Icon.Size, entry.Icon.Variant),
+            entry => entry.SymbolId);
+
+    [Parameter, EditorRequired]
+    public required Icon Value { get; set; }
+
+    [Parameter]
+    public string? Width { get; set; }
+
+    [Parameter]
+    public Color? Color { get; set; }
+
+    [Parameter]
+    public string? CustomColor { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public string? Style { get; set; }
+
+    [Parameter]
+    public string? Slot { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string ComputedStyle => GetStyle(Value, Width, Color, CustomColor, Style);
+
+    internal static string GetStyle(Icon icon, string? width = null, Color? color = null, string? customColor = null, string? style = null)
+    {
+        var resolvedWidth = width ?? $"{(int)icon.Size}px";
+        var fill = color switch
+        {
+            Microsoft.FluentUI.AspNetCore.Components.Color.Custom => customColor ?? "currentColor",
+            { } c => c.ToAttributeValue(),
+            null => customColor ?? "var(--colorBrandForeground1)"
+        };
+
+        var baseStyle = string.IsNullOrEmpty(fill)
+            ? $"width: {resolvedWidth};"
+            : $"width: {resolvedWidth}; fill: {fill};";
+
+        return string.IsNullOrEmpty(style) ? baseStyle : $"{baseStyle} {style}";
+    }
+
+    internal static string? TryGetSpriteSymbolId(Icon icon) =>
+        s_spriteIds.TryGetValue((icon.Name, icon.Size, icon.Variant), out var id) ? id : null;
+}

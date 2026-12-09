@@ -25,7 +25,7 @@ public class AspireMenuButtonTests : DashboardTestContext
             .Add(component => component.ItemsProvider, () => [new MenuButtonItem { Text = "Item" }])
             .Add(component => component.Disabled, true));
 
-        Assert.True(cut.FindComponent<FluentButton>().Instance.Disabled);
+        Assert.True(cut.Find("#disabled-menu-button").HasAttribute("disabled"));
     }
 
     [Fact]
@@ -81,11 +81,11 @@ public class AspireMenuButtonTests : DashboardTestContext
             builder.Add(p => p.ItemsProvider, () => [new MenuButtonItem { Text = "Action" }]);
         });
 
-        Assert.Equal(Color.Custom, cut.FindComponent<FluentIcon<Icon>>().Instance.Color);
+        Assert.Contains("fill: currentColor", cut.Find("svg").GetAttribute("style"), StringComparison.Ordinal);
 
         cut.Render(builder => builder.Add(p => p.IconColor, Color.Default));
 
-        Assert.Equal(Color.Default, cut.FindComponent<FluentIcon<Icon>>().Instance.Color);
+        Assert.Contains("fill: var(--colorNeutralForeground1)", cut.Find("svg").GetAttribute("style"), StringComparison.Ordinal);
     }
 
     [Fact]

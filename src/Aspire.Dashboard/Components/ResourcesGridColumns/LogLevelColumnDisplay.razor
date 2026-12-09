@@ -6,11 +6,11 @@
 
 @if (LogEntry.IsError)
 {
-    <FluentIcon Icon="Icons.Filled.Size16.ErrorCircle" Color="Color.Error" Class="severity-icon"/>
+    <svg class="severity-icon" style="width: 16px; fill: var(--error);" focusable="false" viewBox="0 0 16 16" aria-hidden="true"><use href="#ai-error-16"></use></svg>
 }
 else if (LogEntry.IsWarning)
 {
-    <FluentIcon Icon="Icons.Filled.Size16.Warning" Color="Color.Warning" Class="severity-icon"/>
+    <svg class="severity-icon" style="width: 16px; fill: var(--warning);" focusable="false" viewBox="0 0 16 16" aria-hidden="true"><use href="#ai-warn-16"></use></svg>
 }
 
 @LogEntry.Severity

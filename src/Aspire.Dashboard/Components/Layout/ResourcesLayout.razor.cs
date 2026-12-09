@@ -130,8 +130,11 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
     private List<SelectedResourceItem> _selectedItems = [];
     private string? _selectionAnchor;
     private int? _paneWidth;
+    private static readonly Icon s_dataUsageIcon = new Icons.Filled.Size16.DataUsage();
+    private static readonly Icon s_openIcon = new Icons.Regular.Size16.Open();
     private ElementReference _layoutElement;
     private IJSObjectReference? _jsModule;
+    private Task<IJSObjectReference?>? _jsModuleInitTask;
     private bool _isTabOverflowRegistered;
     private string[] _overflowTabIds = [];
     private DotNetObjectReference<ResourcesLayout>? _selfRef;
@@ -677,30 +680,16 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
 
         try
         {
-            if (_jsModule is null)
+            var jsModule = await GetOrInitializeJsModuleAsync();
+            if (jsModule is null || _isDisposed)
             {
-                var module = await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
-                if (_isDisposed)
-                {
-                    // DisposeAsync ran while the import was pending, so it had no module to unregister listeners
-                    // from or release. Registering now would attach listeners to a removed layout.
-                    await JSInteropHelpers.SafeDisposeAsync(module);
-                    return;
-                }
-                _jsModule = module;
-                await _jsModule.InvokeVoidAsync("registerRouteTransitions", _layoutElement, s_transitionTabsByBasePath);
-                if (_isDisposed)
-                {
-                    // DisposeAsync ran during registration. It has already unregistered listeners and released
-                    // the module, so continuing setup would call into a disposed module.
-                    return;
-                }
+                return;
             }
             _selfRef ??= DotNetObjectReference.Create(this);
             if (pickerChanged)
             {
-                await _jsModule.InvokeVoidAsync("setResourcePickerOpen", _layoutElement, _selfRef, _isResourcePickerOpen);
                 _wasResourcePickerOpen = _isResourcePickerOpen;
+                await jsModule.InvokeVoidAsync("setResourcePickerOpen", _layoutElement, _selfRef, _isResourcePickerOpen);
             }
             if (focusResourcePicker && _resourcePaneSearch is { } search)
             {
@@ -709,13 +698,13 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
             if (!_isTabOverflowRegistered)
             {
                 _isTabOverflowRegistered = true;
-                await _jsModule.InvokeVoidAsync("registerTabOverflow", _tabOverflowRegistrationId, _selfRef);
+                await jsModule.InvokeVoidAsync("registerTabOverflow", _tabOverflowRegistrationId, _selfRef);
             }
             if (!_isOrderingRegistered)
             {
                 // Re-renders can overlap asynchronous setup. Sharing the registration prevents
                 // handlers from being replaced while they hold the initiating selection control.
-                var registration = _paneInteractionsRegistration ??= RegisterPaneInteractionsAsync(_jsModule);
+                var registration = _paneInteractionsRegistration ??= RegisterPaneInteractionsAsync(jsModule);
                 try
                 {
                     await registration;
@@ -733,34 +722,90 @@ public sealed partial class ResourcesLayout : LayoutComponentBase, IAsyncDisposa
                 }
                 _isOrderingRegistered = true;
             }
-            if (registrationChanged && showResizer)
+            if (showResizer != _isResizerRegistered)
             {
-                await _jsModule.InvokeVoidAsync("registerPaneResizer", _layoutElement, _selfRef, MinimumPaneWidthPx, MaximumPaneWidthPx, DefaultPaneWidthPx);
+                // Update synchronously before awaiting so overlapping OnAfterRenderAsync calls
+                // don't send duplicate registerPaneResizer / unregisterPaneResizer interop calls.
+                _isResizerRegistered = showResizer;
+                if (showResizer)
+                {
+                    await jsModule.InvokeVoidAsync("registerPaneResizer", _layoutElement, _selfRef, MinimumPaneWidthPx, MaximumPaneWidthPx, DefaultPaneWidthPx);
+                }
+                else
+                {
+                    await jsModule.InvokeVoidAsync("unregisterPaneResizer", _layoutElement);
+                }
             }
-            else if (registrationChanged)
-            {
-                await _jsModule.InvokeVoidAsync("unregisterPaneResizer", _layoutElement);
-            }
-
-            _isResizerRegistered = showResizer;
 
             if (_startPaneSelectionReveal is { } startLocation)
             {
                 _startPaneSelectionReveal = null;
-                await _jsModule.InvokeVoidAsync("startPaneSelectionReveal", _layoutElement, _selfRef, startLocation);
+                await jsModule.InvokeVoidAsync("startPaneSelectionReveal", _layoutElement, _selfRef, startLocation);
             }
             if (_focusPaneSelectionReveal is { } focusLocation)
             {
                 _focusPaneSelectionReveal = null;
                 // This render has removed inert. Focus only after the selected page is
                 // accessible, not while its normal-width surface is still clipped.
-                await _jsModule.InvokeVoidAsync("focusPaneSelectionReveal", _layoutElement, focusLocation);
+                await jsModule.InvokeVoidAsync("focusPaneSelectionReveal", _layoutElement, focusLocation);
             }
         }
         catch (JSDisconnectedException)
         {
             // The circuit disconnected while rendering. There is nothing to register.
         }
+    }
+
+    private async Task<IJSObjectReference?> GetOrInitializeJsModuleAsync()
+    {
+        if (_jsModule is not null)
+        {
+            return _jsModule;
+        }
+
+        if (_isDisposed)
+        {
+            return null;
+        }
+
+        // Coalesce overlapping OnAfterRenderAsync calls during initial load so the module is
+        // imported and route transitions are registered exactly once per layout instance.
+        var initTask = _jsModuleInitTask ??= InitializeJsModuleAsync();
+        try
+        {
+            return await initTask;
+        }
+        catch
+        {
+            if (ReferenceEquals(_jsModuleInitTask, initTask))
+            {
+                _jsModuleInitTask = null;
+            }
+            throw;
+        }
+    }
+
+    private async Task<IJSObjectReference?> InitializeJsModuleAsync()
+    {
+        var module = await JS.InvokeAsync<IJSObjectReference>("import", $"./{Assets["Components/Layout/ResourcesLayout.razor.js"]}");
+        if (_isDisposed)
+        {
+            // DisposeAsync ran while the import was pending, so it had no module to unregister listeners
+            // from or release. Registering now would attach listeners to a removed layout.
+            await JSInteropHelpers.SafeDisposeAsync(module);
+            return null;
+        }
+
+        _jsModule = module;
+        await module.InvokeVoidAsync("registerRouteTransitions", _layoutElement, s_transitionTabsByBasePath);
+        if (_isDisposed)
+        {
+            // DisposeAsync ran during registration. It has already unregistered listeners and released
+            // the module, so continuing setup would call into a disposed module.
+            return null;
+        }
+
+        return module;
     }
 
     private async Task RegisterPaneInteractionsAsync(IJSObjectReference jsModule)

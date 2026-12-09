@@ -118,7 +118,7 @@ public class ResourceActionsTests : DashboardTestContext
         var client = new TestDashboardClient(isEnabled: true, initialResources: [resource],
             resourceChannelProvider: Channel.CreateUnbounded<IReadOnlyList<ResourceViewModelChange>>);
         var cut = RenderActions(resource, client, isDesktop: false);
-        Assert.Single(cut.FindComponents<FluentButton>());
+        Assert.Single(cut.FindAll("fluent-button"));
         var menuItems = cut.FindComponent<AspireMenuButton>().Instance.ItemsProvider();
         Assert.Equal(
             new[] { ControlsStrings.ActionViewDetailsText, TerminalStrings.TerminalTitle, DashboardResources.ResourceActionConsoleLogsText, null, ControlsStrings.ViewJson },

@@ -208,9 +208,16 @@ function hideAspireTooltips(except) {
     }
 }
 
-// Register a global click event listener to handle copy/open button clicks.
+// Register a global click event listener to handle copy/open button clicks
+// and delegated link click stop-propagation inside GridValue cells (avoiding
+// per-row GUID ids and per-cell JS interop registrations).
 // Required because an "onclick" attribute is denied by CSP.
 document.addEventListener("click", function (e) {
+    if (e.target instanceof Element && isElementTagName(e.target, "a") && e.target.closest("[data-stop-link-click]")) {
+        e.stopPropagation();
+        return;
+    }
+
     // The copy 'button' could either be a button or a menu item.
     const targetElement = e.target.closest("fluent-button") ?? getFluentMenuItemForTarget(e.target);
     if (targetElement) {

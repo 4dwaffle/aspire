@@ -298,7 +298,7 @@
                @onclick="@(e => OnResourceGroupClick(e, resourceNames))"
                @onclick:preventDefault="true">
                 @icon
-                <span class="resource-tag-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@groupName" /></span>
+                <span class="resource-tag-name">@if (string.IsNullOrEmpty(_filter.TextFilter)){@groupName}else{<FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@groupName" />}</span>
                 <span class="aspire-count-badge aspire-count-badge-compact resource-tag-count" aria-hidden="true">@resourceNames.Count</span>
             </a>
             @if (groupKey != TelemetrySectionKey)
@@ -386,14 +386,14 @@
                    @onclick="@GetTelemetryRowClick(name)"
                    @onclick:preventDefault="true">
                     <span class="resource-row-icon">
-                        <FluentIcon Width="16px"
+                        <AspireIcon Width="16px"
                                     Color="Color.Custom"
                                     CustomColor="@GetRowIconColor(displayName, unavailableReason is not null)"
-                                    Value="@(new Icons.Filled.Size16.DataUsage())" />
+                                    Value="@s_dataUsageIcon" />
                     </span>
                     <span class="resource-row-text">
                         <span class="resource-row-title">
-                            <span class="resource-row-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@displayName" /></span>
+                            <span class="resource-row-name">@if (string.IsNullOrEmpty(_filter.TextFilter)){@displayName}else{<FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@displayName" />}</span>
                         </span>
                         @if (!IsCompact)
                         {
@@ -437,7 +437,7 @@
                    aria-label="@primaryEndpointLabel"
                    @onclick:stopPropagation="true"
                    @onkeydown:stopPropagation="true">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.Open())" Color="Color.Primary" />
+                    <AspireIcon Value="@s_openIcon" Color="Color.Primary" />
                 </a>
             }
             @* Resolved icons are shared. Set the component color rather than mutating the cached icon with WithColor.
@@ -1102,7 +1102,7 @@
     {
         <span class="resource-row-icon">
             <span class="resource-row-glyph">
-                <FluentIcon Width="@width"
+                <AspireIcon Width="@width"
                             Color="Color.Custom"
                             CustomColor="@iconColor"
                             Value="@ResourceIconHelpers.GetIconForResource(IconResolver, resource, iconSize)" />
@@ -1113,7 +1113,7 @@
 
     private void RenderRowName(RenderTreeBuilder __builder, ResourceRowContext item)
     {
-        <span class="resource-row-name"><FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@item.Name" /></span>
+        <span class="resource-row-name">@if (string.IsNullOrEmpty(_filter.TextFilter)){@item.Name}else{<FluentHighlighter HighlightedText="@_filter.TextFilter" Text="@item.Name" />}</span>
         @if (item.Row is { Children.Count: > 0, IsCollapsed: true } collapsedRow)
         {
             @* A collapsed parent says how many rows it hides. The toggle's aria-expanded tells assistive technologies

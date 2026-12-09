@@ -587,7 +587,7 @@ public class TextVisualizerDialogTests : DashboardTestContext
             .Add(p => p.Value, text)
             .Add(p => p.ValueDescription, "commandText")
             .Add(p => p.TextVisualizerFormat, DashboardUIHelpers.SqlFormat));
-        await gridValue.FindComponent<FluentButton>().InvokeAsync(() => gridValue.FindComponent<FluentButton>().Instance.OnClick.InvokeAsync());
+        await gridValue.InvokeAsync(gridValue.Instance.OpenTextVisualizerAsync);
 
         Assert.Equal(DashboardUIHelpers.SqlFormat, getCut().FindComponent<TextVisualizerDialog>().Instance.TextVisualizerViewModel.FormatKind);
     }
