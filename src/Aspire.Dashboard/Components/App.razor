@@ -3,7 +3,9 @@
 @inject IOptionsMonitor<DashboardOptions> DashboardOptions
 
 <!DOCTYPE html>
-<html lang="@GlobalizationHelpers.GetHtmlLanguageName(System.Globalization.CultureInfo.CurrentUICulture)">
+@* Set no-fuib-style so FluentUI's lib.module.js does not dynamically fetch an unfingerprinted
+   no-cache default-fuib.css; both reboot.css and default-fuib.css are bundled into css/dashboard.css. *@
+<html lang="@GlobalizationHelpers.GetHtmlLanguageName(System.Globalization.CultureInfo.CurrentUICulture)" no-fuib-style>
 
 <head>
     <meta charset="utf-8" />
@@ -16,7 +18,6 @@
     <meta name="aspire-imask-url" content="@Assets["js/imask-7.6.1.min.js"]" />
     <base href="/" />
     <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
-    <link rel="stylesheet" href="@Assets["_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css"]" />
     <link rel="stylesheet" href="@Assets["css/dashboard.css"]" />
     <link rel="stylesheet" href="@Assets["Aspire.Dashboard.styles.css"]" />
     @if (ShouldLoadLegacyStyles)

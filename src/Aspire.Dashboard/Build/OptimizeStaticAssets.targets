@@ -13,6 +13,7 @@
       <FilesToMinify ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
       <Bundles ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
       <ScopedCssBundlePath ParameterType="System.String" />
+      <FluentScopedCssPath ParameterType="System.String" />
       <LegacyScopedCssOutputPath ParameterType="System.String" />
       <OutputDirectory ParameterType="System.String" Required="true" />
       <OptimizedFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
@@ -38,6 +39,7 @@ public sealed class OptimizeDashboardAssetsTask : Microsoft.Build.Utilities.Task
     public ITaskItem[]? FilesToMinify { get; set; }
     public ITaskItem[]? Bundles { get; set; }
     public string? ScopedCssBundlePath { get; set; }
+    public string? FluentScopedCssPath { get; set; }
     public string? LegacyScopedCssOutputPath { get; set; }
     [Required]
     public string OutputDirectory { get; set; } = string.Empty;
@@ -125,6 +127,10 @@ public sealed class OptimizeDashboardAssetsTask : Microsoft.Build.Utilities.Task
         {
             var rawCss = File.ReadAllText(ScopedCssBundlePath!, Encoding.UTF8);
             var (modernCss, legacyCss) = SplitLegacyScopedCss(rawCss);
+            if (!string.IsNullOrEmpty(FluentScopedCssPath) && File.Exists(FluentScopedCssPath))
+            {
+                modernCss = InlineFluentScopedCss(modernCss, File.ReadAllText(FluentScopedCssPath!, Encoding.UTF8));
+            }
             WriteIfChanged(ScopedCssBundlePath!, MinifyCss(modernCss));
 
             if (!string.IsNullOrEmpty(LegacyScopedCssOutputPath))
@@ -213,6 +219,166 @@ public sealed class OptimizeDashboardAssetsTask : Microsoft.Build.Utilities.Task
         }
 
         return (modern.ToString(), legacy.ToString());
+    }
+
+    // Replace @import '_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.bundle.scp.css';
+    // with the pruned FluentUI bundle directly at the exact cascade position so browsers avoid a waterfall
+    // unfingerprinted no-cache CSS request and share the Brotli dictionary with Aspire's scoped CSS.
+    private static readonly string[] s_unusedFluentCssPrefixes =
+    {
+        "fluent-wizard",
+        "fluent-calendar",
+        "fluent-day",
+        "fluent-month",
+        "fluent-year",
+        "fluent-color",
+        "fluent-sortable",
+        "fluent-rating",
+        "fluent-pull-to-refresh",
+        "fluent-card",
+        "fluent-key-code",
+        "fluent-nav",
+        "fluent-layout",
+        "fluent-body-content",
+        "fluent-header",
+        "fluent-footer",
+        "fluent-main",
+        "fluent-profile-menu",
+        "fluent-emoji",
+        "fluent-paginator",
+        "fluent-presence-badge",
+        "fluent-persona",
+        "fluent-breadcrumb",
+        "fluent-autocomplete",
+        "fluent-slider"
+    };
+
+    private static string InlineFluentScopedCss(string modernCss, string fluentBundleCss)
+    {
+        const string importToken = "Microsoft.FluentUI.AspNetCore.Components.bundle.scp.css";
+        var tokenIdx = modernCss.IndexOf(importToken, StringComparison.OrdinalIgnoreCase);
+        if (tokenIdx < 0)
+        {
+            return modernCss;
+        }
+
+        var importStart = modernCss.LastIndexOf("@import", tokenIdx, StringComparison.OrdinalIgnoreCase);
+        var importEnd = modernCss.IndexOf(';', tokenIdx);
+        if (importStart < 0 || importEnd < 0)
+        {
+            return modernCss;
+        }
+
+        var pruned = PruneUnusedFluentCss(fluentBundleCss);
+        var sb = new StringBuilder(modernCss.Length + pruned.Length);
+        sb.Append(modernCss, 0, importStart);
+        sb.Append(pruned);
+        sb.Append('\n');
+        sb.Append(modernCss, importEnd + 1, modernCss.Length - (importEnd + 1));
+        return sb.ToString();
+    }
+
+    private static string PruneUnusedFluentCss(string css)
+    {
+        var sb = new StringBuilder(css.Length);
+        var i = 0;
+        var n = css.Length;
+
+        while (i < n)
+        {
+            var start = i;
+            var depth = 0;
+            var inStr = '\0';
+
+            while (i < n)
+            {
+                var c = css[i++];
+                if (inStr != '\0')
+                {
+                    if (c == '\\' && i < n)
+                    {
+                        i++;
+                    }
+                    else if (c == inStr)
+                    {
+                        inStr = '\0';
+                    }
+                    continue;
+                }
+
+                if (c == '/' && i < n && css[i] == '*')
+                {
+                    i++;
+                    while (i + 1 < n && !(css[i] == '*' && css[i + 1] == '/'))
+                    {
+                        i++;
+                    }
+                    i = Math.Min(i + 2, n);
+                    continue;
+                }
+
+                if (c == '"' || c == '\'')
+                {
+                    inStr = c;
+                    continue;
+                }
+
+                if (c == '{')
+                {
+                    depth++;
+                }
+                else if (c == '}')
+                {
+                    depth--;
+                    if (depth <= 0)
+                    {
+                        break;
+                    }
+                }
+                else if (c == ';' && depth == 0)
+                {
+                    break;
+                }
+            }
+
+            var ruleLen = i - start;
+            if (ruleLen <= 0)
+            {
+                continue;
+            }
+
+            var braceIdx = css.IndexOf('{', start, ruleLen);
+            var isAtRule = false;
+            for (var k = start; k < i; k++)
+            {
+                if (!char.IsWhiteSpace(css[k]))
+                {
+                    isAtRule = css[k] == '@';
+                    break;
+                }
+            }
+
+            var drop = false;
+            if (!isAtRule && braceIdx > start)
+            {
+                var selLen = braceIdx - start;
+                foreach (var prefix in s_unusedFluentCssPrefixes)
+                {
+                    if (css.IndexOf(prefix, start, selLen, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        drop = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!drop)
+            {
+                sb.Append(css, start, ruleLen);
+            }
+        }
+
+        return sb.ToString();
     }
 
     // Token-aware CSS minifier:
@@ -358,7 +524,7 @@ public sealed class OptimizeDashboardAssetsTask : Microsoft.Build.Utilities.Task
     }
 
     private static bool IsCssNoSpaceBefore(char c) => c is '{' or '}' or ';' or ',' or '>' or '~';
-    private static bool IsCssNoSpaceAfter(char c) => c is '{' or '}' or ';' or ',' or '>' or '~';
+    private static bool IsCssNoSpaceAfter(char c) => c is '{' or '}' or ';' or ',' or '>' or '~' or ':';
 
     // ASI-safe lexical JS minifier:
     // - Preserves strings, nested template literals (`...${...}...`), and regex literals verbatim.
@@ -617,8 +783,15 @@ public sealed class OptimizeDashboardAssetsTask : Microsoft.Build.Utilities.Task
     <_DashboardLegacyScopedCssFile>$(_DashboardOptimizedAssetsDir)wwwroot\css\legacy-styles.css</_DashboardLegacyScopedCssFile>
   </PropertyGroup>
 
-  <Target Name="OptimizeDashboardWwwrootAssets" BeforeTargets="ResolveProjectStaticWebAssets">
+  <Target Name="OptimizeDashboardWwwrootAssets"
+          DependsOnTargets="UpdateExistingPackageStaticWebAssets"
+          BeforeTargets="ResolveProjectStaticWebAssets">
     <ItemGroup>
+      <_FluentRebootCss Include="@(StaticWebAsset)"
+                        Condition="'%(StaticWebAsset.SourceId)' == 'Microsoft.FluentUI.AspNetCore.Components' and '%(StaticWebAsset.RelativePath)' == 'css/reboot.css'" />
+      <_FluentDefaultFuibCss Include="@(StaticWebAsset)"
+                             Condition="'%(StaticWebAsset.SourceId)' == 'Microsoft.FluentUI.AspNetCore.Components' and '%(StaticWebAsset.RelativePath)' == 'css/default-fuib.css'" />
+
       <!-- First-party JS files under wwwroot/js (skip pre-minified third-party *.min.js and bundled-only source scripts) -->
       <_DashboardWwwrootJsToMinify Include="wwwroot\js\*.js"
                                    Exclude="wwwroot\js\*.min.js;wwwroot\js\app.js;wwwroot\js\app-reconnect.js;wwwroot\js\app-theme-bootstrap.js;wwwroot\js\app-dashboard-experience.js;wwwroot\js\app-scroll.js;wwwroot\js\app-tooltips.js;wwwroot\js\app-tag-overflow.js">
@@ -630,10 +803,10 @@ public sealed class OptimizeDashboardAssetsTask : Microsoft.Build.Utilities.Task
         <AssetKind>css</AssetKind>
       </_DashboardWwwrootCssToMinify>
 
-      <!-- Bundled startup CSS and JS -->
+      <!-- Bundled startup CSS (includes FluentUI reboot.css and default-fuib.css in exact cascade order) and JS -->
       <_DashboardAssetBundles Include="wwwroot\css\dashboard.css">
         <AssetKind>css</AssetKind>
-        <Inputs>$(MSBuildProjectDirectory)\wwwroot\css\design.css;$(MSBuildProjectDirectory)\wwwroot\css\controls.css;$(MSBuildProjectDirectory)\wwwroot\css\layout.css;$(MSBuildProjectDirectory)\wwwroot\css\highlight.css;$(MSBuildProjectDirectory)\wwwroot\css\markdown.css</Inputs>
+        <Inputs>@(_FluentRebootCss);@(_FluentDefaultFuibCss);$(MSBuildProjectDirectory)\wwwroot\css\design.css;$(MSBuildProjectDirectory)\wwwroot\css\controls.css;$(MSBuildProjectDirectory)\wwwroot\css\layout.css;$(MSBuildProjectDirectory)\wwwroot\css\highlight.css;$(MSBuildProjectDirectory)\wwwroot\css\markdown.css</Inputs>
       </_DashboardAssetBundles>
       <_DashboardAssetBundles Include="wwwroot\js\app-head.js">
         <AssetKind>js</AssetKind>
@@ -738,11 +911,18 @@ public sealed class OptimizeDashboardAssetsTask : Microsoft.Build.Utilities.Task
   </Target>
 
   <Target Name="OptimizeDashboardScopedCssBundle"
+          DependsOnTargets="UpdateExistingPackageStaticWebAssets"
           AfterTargets="BundleScopedCssFiles"
           BeforeTargets="ResolveBundledCssAssets"
           Condition="'$(DisableScopedCssBundling)' != 'true' and Exists('$(_ScopedCssOutputPath)')">
+    <ItemGroup>
+      <_FluentBundleScpCss Include="@(StaticWebAsset)"
+                           Condition="'%(StaticWebAsset.SourceId)' == 'Microsoft.FluentUI.AspNetCore.Components' and '%(StaticWebAsset.RelativePath)' == 'Microsoft.FluentUI.AspNetCore.Components.bundle.scp.css'" />
+    </ItemGroup>
+
     <OptimizeDashboardAssetsTask
       ScopedCssBundlePath="$(_ScopedCssOutputPath)"
+      FluentScopedCssPath="@(_FluentBundleScpCss)"
       LegacyScopedCssOutputPath="$(_DashboardLegacyScopedCssFile)"
       OutputDirectory="$(_DashboardOptimizedAssetsDir)" />
 
