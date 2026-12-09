@@ -70,7 +70,7 @@ public partial class StaticAssetsTests(ITestOutputHelper testOutputHelper)
     [Theory]
     [InlineData("/_framework/blazor.web.js")]
     [InlineData("/js/app.js")]
-    [InlineData("/fonts/geist/Geist-Variable.woff2")]
+    [InlineData("/fonts/geist/Geist-Latin.woff2")]
     public async Task UnfingerprintedAssetRoutes_ReturnOkAndSupportConditionalRequests(string path)
     {
         await using var app = IntegrationTestHelpers.CreateDashboardWebApplication(testOutputHelper);

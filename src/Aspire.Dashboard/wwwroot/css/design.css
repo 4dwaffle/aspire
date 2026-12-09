@@ -1,9 +1,21 @@
+/* Geist is split into Latin and Extended unicode-range subsets (weights 400-700, matching the dashboard's type ramp)
+   so Latin views download ~19 KB instead of the full ~70 KB font while preserving 100% Unicode coverage on demand. */
 @font-face {
     font-family: "Geist";
     font-style: normal;
-    font-weight: 100 900;
+    font-weight: 400 700;
     font-display: swap;
-    src: url("../fonts/geist/Geist-Variable.woff2") format("woff2");
+    src: url("../fonts/geist/Geist-Latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "Geist";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("../fonts/geist/Geist-Extended.woff2") format("woff2");
+    unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02D9, U+02DB, U+02DD-0303, U+0305-0307, U+0309-0328, U+032A-052F, U+0E3F, U+1E00-1EFF, U+2070-20AB, U+20AD-2121, U+2123-2190, U+2192, U+2194-2211, U+2213-2214, U+2216-27BF, U+3003, U+301C, U+A78B-A78C, U+F8FF, U+FB01-FB02;
 }
 
 .resource-graph-container {
@@ -93,9 +105,19 @@
 @font-face {
     font-family: "Geist Mono";
     font-style: normal;
-    font-weight: 100 900;
+    font-weight: 400 700;
     font-display: swap;
-    src: url("../fonts/geist/GeistMono-Variable.woff2") format("woff2");
+    src: url("../fonts/geist/GeistMono-Latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "Geist Mono";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("../fonts/geist/GeistMono-Extended.woff2") format("woff2");
+    unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02D9, U+02DB, U+02DD-0303, U+0305-0307, U+0309-0328, U+032A-052F, U+0E3F, U+1E00-1EFF, U+2070-20AB, U+20AD-2121, U+2123-2190, U+2192, U+2194-2211, U+2213-2214, U+2216-27BF, U+3003, U+301C, U+A78B-A78C, U+F8FF, U+FB01-FB02;
 }
 
 /* Literal weights, not the --aspire-font-weight-* tokens: var() is invalid in an @font-face descriptor, and the faces
