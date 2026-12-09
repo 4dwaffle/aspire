@@ -6,22 +6,28 @@
     <span id="@Anchor" aria-hidden="true" style="@CursorAnchorStyle"></span>
 }
 
-@* aspire-menu-container is added to the div parent of FluentMenu, not the FluentMenu *@
-<FluentMenu Class="aspire-menu-container"
-            @ref="_menu"
-            Trigger="@Anchor"
-            OpenedChanged="OnOpenChanged"
-            Style="@Style"
-            PersistOnItemClick="true"
-            aria-labelledby="@HeaderId">
-    <FluentMenuList role="menu" aria-labelledby="@HeaderId">
-        @foreach (var item in Items)
-        {
-            <AspireMenuItem @key="item.RenderKey"
-                            Item="item"
-                            OnItemActivated="HandleItemActivatedAsync"
-                            OnSecondaryActionClicked="HandleSecondaryActionClicked"
-                            OnItemToggled="HandleItemToggledAsync" />
-        }
-    </FluentMenuList>
-</FluentMenu>
+@* Defer mounting FluentMenu until the menu is first opened. Mounting closed menus on initial render
+   sends unused component trees and triggers eager Menu.Initialize / Menu.CloseMenu JS interop calls
+   over the Blazor Server WebSocket on every page load. *@
+@if (_hasMountedMenu || Open || Items.Count > 0)
+{
+    @* aspire-menu-container is added to the div parent of FluentMenu, not the FluentMenu *@
+    <FluentMenu Class="aspire-menu-container"
+                @ref="_menu"
+                Trigger="@Anchor"
+                OpenedChanged="OnOpenChanged"
+                Style="@Style"
+                PersistOnItemClick="true"
+                aria-labelledby="@HeaderId">
+        <FluentMenuList role="menu" aria-labelledby="@HeaderId">
+            @foreach (var item in Items)
+            {
+                <AspireMenuItem @key="item.RenderKey"
+                                Item="item"
+                                OnItemActivated="HandleItemActivatedAsync"
+                                OnSecondaryActionClicked="HandleSecondaryActionClicked"
+                                OnItemToggled="HandleItemToggledAsync" />
+            }
+        </FluentMenuList>
+    </FluentMenu>
+}

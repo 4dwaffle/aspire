@@ -25,7 +25,7 @@
                     <span>@Loc[nameof(ConsoleLogs.ConsoleLogsNoLogsMatchFilter)]</span>
                 </div>
             }
-            <Virtualize @ref="VirtualizeRef" ItemsProvider="@GetItems" ItemComparer="@s_logEntryComparer" ItemSize="20" OverscanCount="30" AnchorMode="VirtualizeAnchorMode.End" TItem="LogEntry">
+            <Virtualize @ref="VirtualizeRef" ItemsProvider="@GetItems" ItemComparer="@s_logEntryComparer" ItemSize="20" OverscanCount="10" AnchorMode="VirtualizeAnchorMode.End" TItem="LogEntry">
                 @if (context.Pause is { } pause)
                 {
                     // If this is a previous pause but no logs were obtained during the pause, we don't need to show anything.

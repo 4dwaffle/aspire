@@ -28,11 +28,11 @@
                         <span class="application-name-text"><ApplicationName/></span>
                         @if (IsHome)
                         {
-                            <FluentIcon Class="application-home-icon" Value="@(new Icons.Filled.Size16.Home())" Width="16px" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+                            <AspireIcon Class="application-home-icon" Value="@(new Icons.Filled.Size16.Home())" Color="Color.Custom" CustomColor="currentColor" />
                         }
                         else
                         {
-                            <FluentIcon Class="application-home-icon" Value="@(new Icons.Regular.Size16.Home())" Width="16px" Color="Color.Custom" CustomColor="currentColor" aria-hidden="true" />
+                            <AspireIcon Class="application-home-icon" Value="@(new Icons.Regular.Size16.Home())" Color="Color.Custom" CustomColor="currentColor" />
                         }
                     </span>
                 </a>
@@ -61,7 +61,7 @@
                               data-tooltip="@TerminalLoc[nameof(TerminalStrings.MainLayoutToggleTerminalDock)]"
                               aria-label="@TerminalLoc[nameof(TerminalStrings.MainLayoutToggleTerminalDock)]"
                               aria-keyshortcuts="`">
-                    <FluentIcon Value="@(new Icons.Regular.Size20.WindowConsole())" Width="22px" Color="Color.Default" />
+                    <AspireIcon Value="@(new Icons.Regular.Size20.WindowConsole())" Width="22px" Color="Color.Default" />
                 </FluentButton>
             }
             <FluentButton Class="header-button"
@@ -69,14 +69,14 @@
                           Appearance="ButtonAppearance.Default" OnClick="@LaunchDocumentationHelpAsync"
                           data-tooltip="@Loc[nameof(Layout.MainLayoutHelp)]" aria-label="@Loc[nameof(Layout.MainLayoutHelp)]"
                           aria-haspopup="dialog" aria-keyshortcuts="?">
-                <FluentIcon Value="@(new Icons.Regular.Size24.QuestionCircle())" Color="Color.Default"/>
+                <AspireIcon Value="@(new Icons.Regular.Size24.QuestionCircle())" Color="Color.Default" />
             </FluentButton>
             <NotificationsHeaderButton OnClick="@LaunchNotificationsAsync" />
             <FluentButton Class="header-button"
                           Id="@SettingsButtonId"
                           Appearance="ButtonAppearance.Default" OnClick="@(() => LaunchSettingsAsync(SettingsButtonId))"
                           data-tooltip="@Loc[nameof(Layout.MainLayoutLaunchSettings)]" aria-label="@Loc[nameof(Layout.MainLayoutLaunchSettings)]">
-                <FluentIcon Value="@(new Icons.Regular.Size24.Settings())" Color="Color.Default"/>
+                <AspireIcon Value="@(new Icons.Regular.Size24.Settings())" Color="Color.Default" />
             </FluentButton>
             <UserProfile/>
         </header>
@@ -143,7 +143,6 @@
 
     <DashboardDialogProvider/>
     <FluentTooltipProvider />
-    <AspireIconSprite />
     <InteractionsProvider />
     @if (IsTerminalDockEnabled)
     {

@@ -61,7 +61,7 @@
                                     RowClass="@GetRowClass"
                                     GenerateHeader="DataGridGeneratedHeaderType.Sticky"
                                     ItemSize="46"
-                                    OverscanCount="15"
+                                    OverscanCount="4"
                                     ResizableColumns="true"
                                     ResizeColumnOnAllRows="false"
                                     ItemsProvider="@GetData"
@@ -80,7 +80,7 @@
                             <AspireTemplateColumn ColumnId="@NameColumn" ColumnManager="@_manager" Title="@ControlsStringsLoc[nameof(ControlsStrings.NameColumnHeader)]" Class="no-ellipsis">
                                 <div class="trace-name-container">
                                     <span class="trace-name-content">
-                                        <span style="padding-left:5px; border-left-width: 5px; border-left-style: solid; border-left-color: @(ColorGenerator.Instance.GetColorVariableByKey(GetResourceName(context.RootResource)));">
+                                        <span class="resource-color-bar" style="border-left-color:@(ColorGenerator.Instance.GetColorVariableByKey(GetResourceName(context.RootResource)))">
                                             @if (string.IsNullOrEmpty(TracesViewModel.FilterText))
                                             {
                                                 @context.FullName
@@ -200,7 +200,7 @@
                           Placeholder="@ControlsStringsLoc[nameof(ControlsStrings.FilterPlaceholder)]"
                           data-tooltip="@Loc[nameof(Dashboard.Resources.Traces.TracesNameFilter)]">
                 <StartTemplate>
-                    <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
+                    <AspireIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
                 </StartTemplate>
             </FluentTextInput>
 
@@ -228,12 +228,12 @@
 
             @if (ViewportInformation.IsDesktop)
             {
-                <FluentButton Appearance="ButtonAppearance.Default" Class="toolbar-button" aria-label="@FilterLoc[nameof(StructuredFiltering.AddFilter)]" data-tooltip="@FilterLoc[nameof(StructuredFiltering.AddFilter)]" OnClick="() => OpenFilterAsync(null)"><FluentIcon Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary" /></FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Default" Class="toolbar-button" aria-label="@FilterLoc[nameof(StructuredFiltering.AddFilter)]" data-tooltip="@FilterLoc[nameof(StructuredFiltering.AddFilter)]" OnClick="() => OpenFilterAsync(null)"><AspireIcon Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary" /></FluentButton>
             }
             else
             {
                 <FluentButton Appearance="ButtonAppearance.Default" aria-label="@FilterLoc[nameof(StructuredFiltering.AddFilter)]" OnClick="() => OpenFilterAsync(null)">
-                    <FluentIcon Class="align-text-bottom" Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary" /> @FilterLoc[nameof(StructuredFiltering.AddFilter)]
+                    <AspireIcon Class="align-text-bottom" Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary" /> @FilterLoc[nameof(StructuredFiltering.AddFilter)]
                 </FluentButton>
             }
         </div>
@@ -242,7 +242,7 @@
     private RenderFragment RenderTraceResourceSummary(TraceResourceSummary item) => @<span class="trace-tag trace-service-tag" style="border-left-color: @(ColorGenerator.Instance.GetColorVariableByKey(GetResourceName(item.Resource)));">
         @if (item.ErroredSpans > 0)
         {
-            <FluentIcon Icon="Icons.Filled.Size12.ErrorCircle" Color="Color.Error" Class="trace-tag-icon" />
+            <AspireIcon Value="@(new Icons.Filled.Size12.ErrorCircle())" Color="Color.Error" Class="trace-tag-icon" />
         }
         @GetResourceName(item.Resource) (@item.TotalSpans)
     </span>;

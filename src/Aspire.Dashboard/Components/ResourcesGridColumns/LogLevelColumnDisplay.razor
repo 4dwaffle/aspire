@@ -6,11 +6,11 @@
 
 @if (LogEntry.IsError)
 {
-    <svg class="severity-icon" style="width: 16px; fill: var(--error);" focusable="false" viewBox="0 0 16 16" aria-hidden="true"><use href="#ai-error-16"></use></svg>
+    <svg class="severity-icon ai-16" style="fill:var(--error)" focusable="false" viewBox="0 0 16 16" aria-hidden="true"><use href="@($"{AspireIcon.SpriteUrl}#e16")"></use></svg>
 }
 else if (LogEntry.IsWarning)
 {
-    <svg class="severity-icon" style="width: 16px; fill: var(--warning);" focusable="false" viewBox="0 0 16 16" aria-hidden="true"><use href="#ai-warn-16"></use></svg>
+    <svg class="severity-icon ai-16" style="fill:var(--warning)" focusable="false" viewBox="0 0 16 16" aria-hidden="true"><use href="@($"{AspireIcon.SpriteUrl}#w16")"></use></svg>
 }
 
 @LogEntry.Severity

@@ -58,7 +58,7 @@
                            tabindex="@(ValueToVisualize is null && Value is null ? null : "0")"
                            aria-label="@DialogsLoc[nameof(Dialogs.OpenInTextVisualizer)]"
                            @onclick="OpenTextVisualizerAsync">
-                <svg style="width: 16px; fill: currentColor;" focusable="false" viewBox="0 0 16 16" aria-hidden="true"><use href="#ai-slide-search-16"></use></svg>
+                <svg class="ai ai-16" focusable="false" viewBox="0 0 16 16" aria-hidden="true"><use href="@($"{AspireIcon.SpriteUrl}#ss")"></use></svg>
             </fluent-button>
         </span>
 

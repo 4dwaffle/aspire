@@ -1,41 +1,123 @@
 @namespace Aspire.Dashboard.Components
 @using System.Collections.Frozen
+@using System.IO.Compression
+@using System.IO.Hashing
+@using System.Text
 @using Microsoft.FluentUI.AspNetCore.Components
 @using Microsoft.FluentUI.AspNetCore.Components.Extensions
 @using Icons = Microsoft.FluentUI.AspNetCore.Components.Icons
 
-@* Lightweight SVG icon renderer for hot/repeated UI surfaces (data grid rows, menu buttons, resource list).
-   Unlike FluentIcon, this avoids allocating a FluentComponentBase @ref ElementReference (eliminating an
-   incompressible 36-byte _bl_<GUID> attribute per icon) and references shared <symbol> definitions via
-   <use href="#..."/> for frequently repeated icons so SVG path data is sent once per circuit instead of per row. *@
-<svg class="@Class"
+@* Lightweight SVG icon renderer for hot/repeated UI surfaces (layouts, navigation, data grid rows,
+   menu buttons, metrics cards). Unlike FluentIcon, this avoids allocating a FluentComponentBase
+   @ref ElementReference (eliminating an incompressible 36-byte _bl_<GUID> attribute per icon) and
+   references shared <symbol> definitions from a single Brotli-11 pre-compressed, immutably cached
+   SVG sprite endpoint so SVG path payloads are never retransmitted over the Blazor Server WebSocket. *@
+<svg class="@ComputedClass"
      style="@ComputedStyle"
      slot="@Slot"
      focusable="false"
      viewBox="@($"0 0 {(int)Value.Size} {(int)Value.Size}")"
      aria-hidden="true"
-     @attributes="AdditionalAttributes">@if (TryGetSpriteSymbolId(Value) is { } symbolId){<use href="@($"#{symbolId}")"></use>}else{@((MarkupString)Value.Content)}</svg>
+     @attributes="AdditionalAttributes">@if (TryGetSpriteSymbolId(Value) is { } symbolId){<use href="@($"{SpriteUrl}#{symbolId}")"></use>}else{@((MarkupString)Value.Content)}</svg>
 
 @code {
     internal readonly record struct SpriteIconEntry(string SymbolId, Icon Icon);
 
+    // Keep the sprite focused on icons actually rendered on startup layouts and high-frequency rows/cards
+    // so the initial cached sprite stays compact (~2.5 KB Brotli).
     internal static readonly SpriteIconEntry[] SpriteIcons =
     [
-        new("ai-slide-search-16", new Icons.Regular.Size16.SlideSearch()),
-        new("ai-more-h-16", new Icons.Regular.Size16.MoreHorizontal()),
-        new("ai-more-h-20", new Icons.Regular.Size20.MoreHorizontal()),
-        new("ai-error-16", new Icons.Filled.Size16.ErrorCircle()),
-        new("ai-warn-16", new Icons.Filled.Size16.Warning()),
-        new("ai-open-16", new Icons.Regular.Size16.Open()),
-        new("ai-eye-16", new Icons.Regular.Size16.Eye()),
-        new("ai-eye-off-16", new Icons.Regular.Size16.EyeOff()),
-        new("ai-data-usage-16", new Icons.Filled.Size16.DataUsage()),
+        // Table rows, menus, actions, and log/trace severities
+        new("ss", new Icons.Regular.Size16.SlideSearch()),
+        new("mh16", new Icons.Regular.Size16.MoreHorizontal()),
+        new("mh20", new Icons.Regular.Size20.MoreHorizontal()),
+        new("e12", new Icons.Filled.Size12.ErrorCircle()),
+        new("e16", new Icons.Filled.Size16.ErrorCircle()),
+        new("er16", new Icons.Regular.Size16.ErrorCircle()),
+        new("w16", new Icons.Filled.Size16.Warning()),
+        new("cr16", new Icons.Regular.Size16.CheckmarkCircle()),
+        new("op", new Icons.Regular.Size16.Open()),
+        new("ey", new Icons.Regular.Size16.Eye()),
+        new("eo", new Icons.Regular.Size16.EyeOff()),
+        new("du16", new Icons.Filled.Size16.DataUsage()),
+        new("sr", new Icons.Regular.Size16.Search()),
+        new("fl", new Icons.Regular.Size20.Filter()),
+
+        // Layout, header, and telemetry navigation chrome
+        new("h16", new Icons.Regular.Size16.Home()),
+        new("hf16", new Icons.Filled.Size16.Home()),
+        new("hq24", new Icons.Regular.Size24.QuestionCircle()),
+        new("st24", new Icons.Regular.Size24.Settings()),
+        new("ap20", new Icons.Regular.Size20.AppsList()),
+        new("cd16", new Icons.Regular.Size16.ChevronDown()),
+        new("cr", new Icons.Regular.Size16.ChevronRight()),
+        new("sl24", new Icons.Regular.Size24.SlideTextSparkle()),
+        new("gc16", new Icons.Regular.Size16.GanttChart()),
+        new("gc24", new Icons.Regular.Size24.GanttChart()),
+        new("cm24", new Icons.Regular.Size24.ChartMultiple()),
+
+        // Metrics, overview cards, and pins
+        new("ga16", new Icons.Regular.Size16.Gauge()),
+        new("dt16", new Icons.Regular.Size16.DataTrending()),
+        new("dh16", new Icons.Regular.Size16.DataHistogram()),
+        new("pn16", new Icons.Regular.Size16.Pin()),
+        new("pf16", new Icons.Filled.Size16.Pin()),
+        new("tm16", new Icons.Regular.Size16.Timer()),
+        new("fr16", new Icons.Regular.Size16.Fire()),
     ];
+
+    internal const string SpriteEndpointPath = "/_i.svg";
 
     private static readonly FrozenDictionary<(string Name, IconSize Size, IconVariant Variant), string> s_spriteIds =
         SpriteIcons.ToFrozenDictionary(
             entry => (entry.Icon.Name, entry.Icon.Size, entry.Icon.Variant),
             entry => entry.SymbolId);
+
+    private static readonly Lazy<SpriteAsset> s_spriteAsset = new(BuildSpriteAsset);
+
+    internal static SpriteAsset Sprite => s_spriteAsset.Value;
+    internal static string SpriteUrl => s_spriteAsset.Value.Url;
+
+    internal sealed record SpriteAsset(byte[] RawBytes, byte[] BrotliBytes, string ETag, string Url);
+
+    private static SpriteAsset BuildSpriteAsset()
+    {
+        var sb = new StringBuilder(12 * 1024);
+        sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\"><defs>");
+        foreach (var entry in SpriteIcons)
+        {
+            var size = (int)entry.Icon.Size;
+            sb.Append("<symbol id=\"");
+            sb.Append(entry.SymbolId);
+            sb.Append("\" viewBox=\"0 0 ");
+            sb.Append(size);
+            sb.Append(' ');
+            sb.Append(size);
+            sb.Append("\">");
+            sb.Append(entry.Icon.Content);
+            sb.Append("</symbol>");
+        }
+        sb.Append("</defs></svg>");
+
+        var rawBytes = Encoding.UTF8.GetBytes(sb.ToString());
+        var hash = Convert.ToHexStringLower(XxHash3.Hash(rawBytes))[..8];
+
+        // Pre-compress once at maximum Brotli quality (11) so the sprite endpoint serves the smallest
+        // possible payload without per-request compression cost.
+        byte[] brotliBytes;
+        using (var ms = new MemoryStream(rawBytes.Length / 2))
+        {
+            using (var brotli = new BrotliStream(ms, CompressionLevel.SmallestSize, leaveOpen: true))
+            {
+                brotli.Write(rawBytes, 0, rawBytes.Length);
+            }
+            brotliBytes = ms.ToArray();
+        }
+
+        // Relative path (no leading '/') respects <base href="/"> when hosted under a PathBase.
+        var url = $"_i.svg?v={hash}";
+        return new SpriteAsset(rawBytes, brotliBytes, $"\"{hash}\"", url);
+    }
 
     [Parameter, EditorRequired]
     public required Icon Value { get; set; }
@@ -61,7 +143,20 @@
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
-    private string ComputedStyle => GetStyle(Value, Width, Color, CustomColor, Style);
+    // Use compact utility classes (.ai ai-{size}) instead of inline style strings for the common
+    // default-size currentColor case to trim per-cell RenderBatch payloads.
+    private bool UsesUtilityClass =>
+        Width is null &&
+        Style is null &&
+        Color == Microsoft.FluentUI.AspNetCore.Components.Color.Custom &&
+        string.Equals(CustomColor, "currentColor", StringComparison.Ordinal) &&
+        (int)Value.Size is 12 or 16 or 20 or 24;
+
+    private string? ComputedClass => UsesUtilityClass
+        ? (string.IsNullOrEmpty(Class) ? $"ai ai-{(int)Value.Size}" : $"{Class} ai ai-{(int)Value.Size}")
+        : Class;
+
+    private string? ComputedStyle => UsesUtilityClass ? null : GetStyle(Value, Width, Color, CustomColor, Style);
 
     internal static string GetStyle(Icon icon, string? width = null, Color? color = null, string? customColor = null, string? style = null)
     {

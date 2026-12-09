@@ -28,12 +28,12 @@
             var startSize = (int)IconStart.Size;
             var startStyle = AspireIcon.GetStyle(IconStart, color: IconStartColor, customColor: IconStartCustomColor);
             var startSymbolId = AspireIcon.TryGetSpriteSymbolId(IconStart);
-            <svg class="@IconStartClass" style="@startStyle" slot="start" focusable="false" viewBox="@($"0 0 {startSize} {startSize}")" aria-hidden="true">@if (startSymbolId is not null){<use href="@($"#{startSymbolId}")"></use>}else{@((MarkupString)IconStart.Content)}</svg>
+            <svg class="@IconStartClass" style="@startStyle" slot="start" focusable="false" viewBox="@($"0 0 {startSize} {startSize}")" aria-hidden="true">@if (startSymbolId is not null){<use href="@($"{AspireIcon.SpriteUrl}#{startSymbolId}")"></use>}else{@((MarkupString)IconStart.Content)}</svg>
         }
 
         @if (!hasText)
         {
-            <svg style="@currentIconStyle" focusable="false" viewBox="@($"0 0 {currentIconSize} {currentIconSize}")" aria-hidden="true">@if (currentIconSymbolId is not null){<use href="@($"#{currentIconSymbolId}")"></use>}else{@((MarkupString)currentIcon.Content)}</svg>
+            <svg style="@currentIconStyle" focusable="false" viewBox="@($"0 0 {currentIconSize} {currentIconSize}")" aria-hidden="true">@if (currentIconSymbolId is not null){<use href="@($"{AspireIcon.SpriteUrl}#{currentIconSymbolId}")"></use>}else{@((MarkupString)currentIcon.Content)}</svg>
         }
         else
         {
@@ -41,7 +41,7 @@
 
             @if (!HideIcon)
             {
-                <svg style="@currentIconStyle" slot="end" focusable="false" viewBox="@($"0 0 {currentIconSize} {currentIconSize}")" aria-hidden="true">@if (currentIconSymbolId is not null){<use href="@($"#{currentIconSymbolId}")"></use>}else{@((MarkupString)currentIcon.Content)}</svg>
+                <svg style="@currentIconStyle" slot="end" focusable="false" viewBox="@($"0 0 {currentIconSize} {currentIconSize}")" aria-hidden="true">@if (currentIconSymbolId is not null){<use href="@($"{AspireIcon.SpriteUrl}#{currentIconSymbolId}")"></use>}else{@((MarkupString)currentIcon.Content)}</svg>
             }
         }
     </fluent-button>

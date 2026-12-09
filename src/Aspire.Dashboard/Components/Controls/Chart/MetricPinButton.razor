@@ -16,7 +16,7 @@
               aria-label="@label"
               aria-pressed="@(_isPinned ? "true" : "false")"
               OnClick="TogglePinnedAsync">
-    <FluentIcon Value="@(_isPinned ? s_pinnedIcon : s_unpinnedIcon)"
+    <AspireIcon Value="@(_isPinned ? s_pinnedIcon : s_unpinnedIcon)"
                 Color="Color.Custom"
                 CustomColor="@(_isPinned && !Bordered ? "var(--colorBrandForeground1)" : "currentColor")" />
 </FluentButton>

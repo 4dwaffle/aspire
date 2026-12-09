@@ -658,6 +658,32 @@ public sealed class DashboardWebApplication : IAsyncDisposable
         var staticAssetsManifestPath = ResolveStaticAssetsManifestPath(_app.Environment.ContentRootPath, AppContext.BaseDirectory);
         _app.MapStaticAssets(staticAssetsManifestPath);
 
+        // Serve the shared SVG icon sprite as a cacheable static asset pre-compressed at Brotli-11
+        // so SVG <path> definitions are compact and immutably cached instead of retransmitted over WS.
+        _app.MapGet(AspireIcon.SpriteEndpointPath, (HttpContext context) =>
+        {
+            var sprite = AspireIcon.Sprite;
+            context.Response.Headers.ETag = sprite.ETag;
+            context.Response.Headers.CacheControl = context.Request.Query.ContainsKey("v")
+                ? "public, max-age=31536000, immutable"
+                : "public, max-age=3600";
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            context.Response.Headers.Vary = "Accept-Encoding";
+
+            if (string.Equals(context.Request.Headers.IfNoneMatch.ToString(), sprite.ETag, StringComparison.Ordinal))
+            {
+                return Results.StatusCode(StatusCodes.Status304NotModified);
+            }
+
+            if (context.Request.Headers.AcceptEncoding.ToString().Contains("br", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.Headers.ContentEncoding = "br";
+                return Results.Bytes(sprite.BrotliBytes, "image/svg+xml; charset=utf-8");
+            }
+
+            return Results.Bytes(sprite.RawBytes, "image/svg+xml; charset=utf-8");
+        }).AllowAnonymous();
+
         _app.MapRazorComponents<App>()
             .AddInteractiveServerRenderMode(options =>
             {

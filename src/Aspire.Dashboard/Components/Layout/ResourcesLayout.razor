@@ -34,7 +34,7 @@
                                  @ref="_resourcePaneSearch"
                                  @bind-Value="_filter.TextFilter">
                     <StartTemplate>
-                        <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
+                        <AspireIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
                     </StartTemplate>
                 </FluentTextInput>
 
@@ -110,7 +110,7 @@
                            @onclick="OnAllResourcesClickAsync"
                            @onclick:preventDefault="true">
                             <span class="resource-row-icon">
-                               <FluentIcon Width="16px" Value="@(new Icons.Regular.Size20.AppsList())" Color="Color.Custom" CustomColor="currentColor" />
+                               <AspireIcon Width="16px" Value="@(new Icons.Regular.Size20.AppsList())" Color="Color.Custom" CustomColor="currentColor" />
                             </span>
                             <span class="resource-row-text">
                                 <span class="resource-row-name">@allResourcesText</span>
@@ -764,7 +764,7 @@
                    aria-current="@(isActive ? "page" : null)"
                    data-tooltip="@(tab.IsAvailable ? null : Loc[nameof(Dashboard.Resources.Layout.ResourceTabUnavailable)].Value)"
                    @onclick="@(e => OnTabClickAsync(e, tab.Tab))">
-                    <FluentIcon Value="@tab.Icon" Width="18px" Color="Color.Custom" CustomColor="currentColor" />
+                    <AspireIcon Value="@tab.Icon" Width="18px" Color="Color.Custom" CustomColor="currentColor" />
                     <span>@tab.Text</span>
                     @if (tab.ErrorCount > 0)
                     {
@@ -1087,7 +1087,7 @@
                           aria-label="@ControlsStringsLoc[nameof(ControlsStrings.ToggleNesting)]"
                           aria-expanded="@((!row.IsCollapsed).ToString().ToLowerInvariant())"
                           OnClick="@GetRowHandlers(item.Resource).ToggleCollapse">
-                <FluentIcon Value="@(new Icons.Regular.Size16.ChevronDown())" Color="Color.Default" />
+                <AspireIcon Value="@(new Icons.Regular.Size16.ChevronDown())" Color="Color.Default" />
             </FluentButton>
         }
     }

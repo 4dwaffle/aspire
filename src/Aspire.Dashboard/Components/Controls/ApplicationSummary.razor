@@ -71,48 +71,53 @@
 
         <div class="resources-summary-layout home-resource-graph-layout"
              hidden="@(CurrentGroupOverview != GroupOverview.Graph)">
-            <div id="@GraphContainerId"
-                 class="resource-graph-container"
-                 tabindex="0"
-                 role="region"
-                 aria-label="@ControlsStringsLoc[nameof(ControlsStrings.OverviewGraphAccessibleLabel)]">
-                <svg class="resource-graph"></svg>
-                <div class="resource-graph-controls">
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-export"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
-                                  OnClick="@ExportResourceGraphAsync">
-                        <FluentIcon Value="new Icons.Regular.Size24.ArrowDownload()" Color="Color.Primary" />
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-zoom-in"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]">
-                        <FluentIcon Value="new Icons.Regular.Size24.ZoomIn()" Color="Color.Primary" />
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-zoom-out"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]">
-                        <FluentIcon Value="new Icons.Regular.Size24.ZoomOut()" Color="Color.Primary" />
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-reset"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]">
-                        <FluentIcon Value="new Icons.Regular.Size24.ArrowReset()" Color="Color.Primary" />
-                    </FluentButton>
+            @* Defer mounting the hidden graph controls until the Graph tab is first opened so initial
+               overview loads don't transmit 5 unused FluentButton/FluentIcon control trees over WebSocket. *@
+            @if (_hasOpenedGraph || CurrentGroupOverview == GroupOverview.Graph)
+            {
+                <div id="@GraphContainerId"
+                     class="resource-graph-container"
+                     tabindex="0"
+                     role="region"
+                     aria-label="@ControlsStringsLoc[nameof(ControlsStrings.OverviewGraphAccessibleLabel)]">
+                    <svg class="resource-graph"></svg>
+                    <div class="resource-graph-controls">
+                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                      Class="aspire-icon-button graph-export"
+                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
+                                      aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphExportMermaidButton)]"
+                                      OnClick="@ExportResourceGraphAsync">
+                            <FluentIcon Value="new Icons.Regular.Size24.ArrowDownload()" Color="Color.Primary" />
+                        </FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                      Class="aspire-icon-button graph-zoom-in"
+                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]"
+                                      aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomInButton)]">
+                            <FluentIcon Value="new Icons.Regular.Size24.ZoomIn()" Color="Color.Primary" />
+                        </FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                      Class="aspire-icon-button graph-zoom-out"
+                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]"
+                                      aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphZoomOutButton)]">
+                            <FluentIcon Value="new Icons.Regular.Size24.ZoomOut()" Color="Color.Primary" />
+                        </FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                      Class="aspire-icon-button graph-reset"
+                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]"
+                                      aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourcesGraphResetButton)]">
+                            <FluentIcon Value="new Icons.Regular.Size24.ArrowReset()" Color="Color.Primary" />
+                        </FluentButton>
+                    </div>
+                    <div class="resource-graph-controls resource-graph-game-launch">
+                        <FluentButton Appearance="ButtonAppearance.Transparent"
+                                      Class="aspire-icon-button graph-game"
+                                      data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]"
+                                      aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]">
+                            <FluentIcon Value="new AspireIcons.Size24.GameBot()" Color="Color.Primary" />
+                        </FluentButton>
+                    </div>
                 </div>
-                <div class="resource-graph-controls resource-graph-game-launch">
-                    <FluentButton Appearance="ButtonAppearance.Transparent"
-                                  Class="aspire-icon-button graph-game"
-                                  data-tooltip="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]"
-                                  aria-label="@Loc[nameof(Dashboard.Resources.Resources.ResourceGraphGamePlay)]">
-                        <FluentIcon Value="new AspireIcons.Size24.GameBot()" Color="Color.Primary" />
-                    </FluentButton>
-                </div>
-            </div>
+            }
         </div>
     }
     <AspireMenu Open="_contextMenuOpen"
@@ -188,19 +193,19 @@
         switch (heroState)
         {
             case "state-error":
-                <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--error)" />
+                <AspireIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--error)" />
                 break;
             case "state-warning":
-                <FluentIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--warning)" />
+                <AspireIcon Value="@(new Icons.Filled.Size24.Warning())" Color="Color.Custom" CustomColor="var(--warning)" />
                 break;
             case "state-pending":
-                <FluentIcon Value="@(new Icons.Regular.Size24.ArrowSync())" Color="Color.Custom" CustomColor="var(--warning)" />
+                <AspireIcon Value="@(new Icons.Regular.Size24.ArrowSync())" Color="Color.Custom" CustomColor="var(--warning)" />
                 break;
             case "state-success":
-                <FluentIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--success)" />
+                <AspireIcon Value="@(new Icons.Filled.Size24.CheckmarkCircle())" Color="Color.Custom" CustomColor="var(--success)" />
                 break;
             default:
-                <FluentIcon Value="@(new Icons.Regular.Size24.Info())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
+                <AspireIcon Value="@(new Icons.Regular.Size24.Info())" Color="Color.Custom" CustomColor="var(--colorNeutralForeground3)" />
                 break;
         }
     };
@@ -209,7 +214,7 @@
     {
         <section class="home-section" aria-labelledby="home-errors-title">
             <div class="home-section-header">
-                <FluentIcon Value="@(new Icons.Regular.Size16.ErrorCircle())" Color="Color.Custom" CustomColor="var(--error)" />
+                <AspireIcon Value="@(new Icons.Regular.Size16.ErrorCircle())" Color="Color.Custom" CustomColor="var(--error)" />
                 <h2 id="home-errors-title">@Loc[nameof(Dashboard.Resources.Resources.HomeRecentErrorsTitle)]</h2>
                 <a class="home-section-link" href="@DashboardUrls.StructuredLogsUrl(logLevel: "error")">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewViewAll)]</a>
             </div>
@@ -220,7 +225,7 @@
             else if (_telemetry.RecentErrors.Count == 0)
             {
                 <div class="home-empty">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.CheckmarkCircle())" Color="Color.Success" />
+                    <AspireIcon Value="@(new Icons.Regular.Size16.CheckmarkCircle())" Color="Color.Success" />
                     @Loc[nameof(Dashboard.Resources.Resources.HomeNoRecentErrors)]
                 </div>
             }
@@ -251,7 +256,7 @@
     {
         <section class="home-section" aria-labelledby="home-traces-title">
             <div class="home-section-header">
-                <FluentIcon Value="@(new Icons.Regular.Size16.GanttChart())" Color="Color.Custom" CustomColor="var(--error)" />
+                <AspireIcon Value="@(new Icons.Regular.Size16.GanttChart())" Color="Color.Custom" CustomColor="var(--error)" />
                 <h2 id="home-traces-title">@Loc[nameof(Dashboard.Resources.Resources.HomeRecentFailedTracesTitle)]</h2>
                 <a class="home-section-link" href="@s_failedTracesUrl">@Loc[nameof(Dashboard.Resources.Resources.ResourceOverviewViewAll)]</a>
             </div>
@@ -262,7 +267,7 @@
             else if (_telemetry.RecentFailedTraces.Count == 0)
             {
                 <div class="home-empty">
-                    <FluentIcon Value="@(new Icons.Regular.Size16.CheckmarkCircle())" Color="Color.Success" />
+                    <AspireIcon Value="@(new Icons.Regular.Size16.CheckmarkCircle())" Color="Color.Success" />
                     @Loc[nameof(Dashboard.Resources.Resources.HomeNoFailedTraces)]
                 </div>
             }
@@ -427,7 +432,7 @@
             {
                 <div class="home-insight">
                     <div class="home-insight-header">
-                        <span class="card-header-icon slow"><FluentIcon Value="@(new Icons.Regular.Size16.Timer())" Width="16px" Color="Color.Custom" CustomColor="currentColor" /></span>
+                        <span class="card-header-icon slow"><AspireIcon Value="@(new Icons.Regular.Size16.Timer())" Color="Color.Custom" CustomColor="currentColor" /></span>
                         <h2>@Loc[nameof(Dashboard.Resources.Resources.HomeSlowestEndpoints)]</h2>
                         <span class="home-insight-hint">@Loc[nameof(Dashboard.Resources.Resources.HomeP95Label)]</span>
                     </div>
@@ -459,7 +464,7 @@
             {
                 <div class="home-insight">
                     <div class="home-insight-header">
-                        <span class="card-header-icon"><FluentIcon Value="@(new Icons.Regular.Size16.DataTrending())" Width="16px" Color="Color.Custom" CustomColor="currentColor" /></span>
+                        <span class="card-header-icon"><AspireIcon Value="@(new Icons.Regular.Size16.DataTrending())" Color="Color.Custom" CustomColor="currentColor" /></span>
                         <h2>@Loc[nameof(Dashboard.Resources.Resources.HomeBusiestResources)]</h2>
                         <span class="home-insight-hint">@Loc[nameof(Dashboard.Resources.Resources.HomeRequestsPerMinute)]</span>
                     </div>
@@ -499,7 +504,7 @@
             {
                 <div class="home-insight">
                     <div class="home-insight-header">
-                        <span class="card-header-icon hot"><FluentIcon Value="@(new Icons.Regular.Size16.Fire())" Width="16px" Color="Color.Custom" CustomColor="currentColor" /></span>
+                        <span class="card-header-icon hot"><AspireIcon Value="@(new Icons.Regular.Size16.Fire())" Color="Color.Custom" CustomColor="currentColor" /></span>
                         <h2>@Loc[nameof(Dashboard.Resources.Resources.HomeErrorHotspots)]</h2>
                         <span class="home-insight-hint">@Loc[nameof(Dashboard.Resources.Resources.HomeErrorHotspotsHint)]</span>
                     </div>

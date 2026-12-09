@@ -12,7 +12,7 @@
            class="desktop-nav-item @(isActive ? "active" : null)"
            aria-label="@item.Text"
            aria-current="@(isActive ? "page" : null)">
-            <FluentIcon Value="@(isActive ? item.ActiveIcon : item.Icon)" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
+            <AspireIcon Value="@(isActive ? item.ActiveIcon : item.Icon)" Width="20px" Color="Color.Custom" CustomColor="currentColor" />
             <span>@item.Text</span>
         </a>
     }

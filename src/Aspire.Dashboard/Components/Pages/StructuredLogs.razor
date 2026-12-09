@@ -91,7 +91,7 @@
                                                 RowClass="@GetRowClass"
                                                 GenerateHeader="DataGridGeneratedHeaderType.Sticky"
                                                 ItemSize="46"
-                                                OverscanCount="15"
+                                                OverscanCount="4"
                                                 ResizableColumns="true"
                                                 ResizeColumnOnAllRows="false"
                                                 ItemsProvider="@GetData"
@@ -105,7 +105,7 @@
                                                 Class="main-grid enable-row-click">
                                     <ChildContent>
                                         <AspireTemplateColumn ColumnId="@ResourceColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsResourceColumnHeader)]">
-                                            <span style="padding-left:5px; border-left-width: 5px; border-left-style: solid; border-left-color: @(ColorGenerator.Instance.GetColorVariableByKey(GetResourceName(context.Resource)));">
+                                            <span class="resource-color-bar" style="border-left-color:@(ColorGenerator.Instance.GetColorVariableByKey(GetResourceName(context.Resource)))">
                                                 @GetResourceName(context.Resource)
                                             </span>
                                         </AspireTemplateColumn>
@@ -205,7 +205,7 @@
                               Placeholder="@ControlsStringsLoc[nameof(ControlsStrings.FilterPlaceholder)]"
                               data-tooltip="@Loc[nameof(Dashboard.Resources.StructuredLogs.StructuredLogsMessageFilter)]">
                     <StartTemplate>
-                        <FluentIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
+                        <AspireIcon Value="@(new Icons.Regular.Size16.Search())" Color="Color.Primary" />
                     </StartTemplate>
                 </FluentTextInput>
 
@@ -244,11 +244,11 @@
                               OnClick="() => OpenFilterAsync(null)">
                     @if (ViewportInformation.IsDesktop)
                     {
-                        <FluentIcon Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary"/>
+                        <AspireIcon Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary"/>
                     }
                     else
                     {
-                        <FluentIcon Class="align-text-bottom" Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary"/>
+                        <AspireIcon Class="align-text-bottom" Value="@(new Icons.Regular.Size20.Filter())" Color="Color.Primary"/>
                         @FilterLoc[nameof(StructuredFiltering.AddFilter)]
                     }
                 </FluentButton>
