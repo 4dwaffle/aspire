@@ -54,6 +54,7 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
     private AspireFluentDataGrid<LogSummary>? _dataGrid;
     private GridColumnManager _manager = null!;
     private IList<GridColumn> _gridColumns = null!;
+    private long _lastLoadedLogsVersion;
 
     public string BasePath => DashboardUrls.StructuredLogsBasePath;
     public string SessionStorageKey => BrowserStorageKeys.StructuredLogsPageState;
@@ -152,6 +153,7 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
         // The subscription follows the keys queried here (see UpdateSubscription). The resource list can map new
         // telemetry before it raises ResourcesChanged.
         UpdateSubscription();
+        _lastLoadedLogsVersion = TelemetryRepository.LogsVersion;
         ViewModel.StartIndex = request.StartIndex;
         ViewModel.Count = request.Count is > 0 ? request.Count.Value : DashboardUIHelpers.DefaultDataGridResultCount;
 
@@ -433,6 +435,14 @@ public partial class StructuredLogs : IComponentWithTelemetry, IPageWithSessionA
             _logsSubscription?.Dispose();
             _logsSubscription = TelemetryRepository.OnNewLogs(resourceKey, subscriptionType, async () =>
             {
+                // Ignore notifications raised solely by MarkViewedErrorLogs (which updates unread badges
+                // without changing log rows), avoiding a redundant full-grid wipe and re-render on page load.
+                var currentLogsVersion = TelemetryRepository.LogsVersion;
+                if (currentLogsVersion > 0 && currentLogsVersion == _lastLoadedLogsVersion)
+                {
+                    return;
+                }
+
                 ViewModel.ClearData();
                 await InvokeAsync(_dataGrid.SafeRefreshDataAsync);
             });

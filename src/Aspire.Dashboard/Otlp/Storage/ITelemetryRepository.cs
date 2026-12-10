@@ -32,6 +32,13 @@ public interface ITelemetryRepository : IDisposable
     Dictionary<ResourceKey, int> GetResourceUnviewedErrorLogsCount();
     void MarkViewedErrorLogs(ResourceKey? key);
 
+    /// <summary>
+    /// Monotonically increasing version incremented when structured log rows are added or cleared
+    /// (not when only unviewed error badge counts change via <see cref="MarkViewedErrorLogs"/>).
+    /// Returns 0 if the implementation does not track log content versions.
+    /// </summary>
+    long LogsVersion => 0;
+
     Subscription OnNewResources(Func<Task> callback);
     Subscription OnNewLogs(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
     Subscription OnNewMetrics(ResourceKey? resourceKey, SubscriptionType subscriptionType, Func<Task> callback);
