@@ -1,20 +1,10 @@
 ﻿@namespace Aspire.Dashboard.Components
-@using System.Collections.Immutable
 @inherits FluentComponentBase
 
 @{
     var hasText = !string.IsNullOrWhiteSpace(Text);
     var iconOnly = !hasText && IconStart is null;
-    var additionalButtonAttributes = new Dictionary<string, object>(AdditionalAttributes ?? ImmutableDictionary<string, object>.Empty)
-    {
-        { "onkeydown", (KeyboardEventArgs args) => OnKeyDown(args) },
-        { "aria-haspopup", "menu" },
-        { "aria-expanded", _visible ? "true" : "false" },
-        // fluent-button adds role="button" only once its custom element upgrades. Until then, aria-haspopup and
-        // aria-expanded sit on an element with no role, which assistive technologies and axe treat as invalid, for
-        // example on rows that were just rendered.
-        { "role", "button" }
-    };
+    var additionalButtonAttributes = BuildButtonAttributes();
 }
 
 <div class="aspire-menu-button">

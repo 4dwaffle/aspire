@@ -16,8 +16,20 @@ public partial class AspireMenuButton : FluentComponentBase
     {
     }
 
+    private static long s_nextButtonId;
     private static readonly Icon s_defaultIcon = new Icons.Regular.Size16.ChevronDown();
     private static readonly Icon s_defaultOpenIcon = new Icons.Regular.Size16.ChevronUp();
+    private static readonly IReadOnlyDictionary<string, object> s_closedButtonAttributes = new Dictionary<string, object>
+    {
+        ["aria-haspopup"] = "menu",
+        ["aria-expanded"] = "false",
+        // fluent-button adds role="button" only once its custom element upgrades. Until then, aria-haspopup and
+        // aria-expanded sit on an element with no role, which assistive technologies and axe treat as invalid, for
+        // example on rows that were just rendered.
+        ["role"] = "button"
+    };
+
+    private EventCallback<KeyboardEventArgs>? _onKeyDownCallback;
 
     private bool _renderMenu;
     private bool _visible;
@@ -69,7 +81,7 @@ public partial class AspireMenuButton : FluentComponentBase
     public string? Title { get; set; }
 
     [Parameter]
-    public string MenuButtonId { get; set; } = $"menu-button-{Guid.NewGuid():N}";
+    public string MenuButtonId { get; set; } = $"mb-{Interlocked.Increment(ref s_nextButtonId)}";
 
     [Parameter]
     public bool HideIcon { get; set; }
@@ -153,6 +165,32 @@ public partial class AspireMenuButton : FluentComponentBase
     private void OnMenuOpenChanged(bool open)
     {
         _visible = open;
+    }
+
+    // Only attach Escape keydown handling while the menu is open, and reuse a cached EventCallback
+    // instead of allocating a fresh lambda per render (which previously forced Blazor to send
+    // redundant onkeydown diff batches for every menu button in virtualized grids).
+    private IReadOnlyDictionary<string, object> BuildButtonAttributes()
+    {
+        if (!_visible && (AdditionalAttributes is null || AdditionalAttributes.Count == 0))
+        {
+            return s_closedButtonAttributes;
+        }
+
+        var attrs = new Dictionary<string, object>(AdditionalAttributes ?? s_closedButtonAttributes)
+        {
+            ["aria-haspopup"] = "menu",
+            ["aria-expanded"] = _visible ? "true" : "false",
+            ["role"] = "button"
+        };
+
+        if (_visible)
+        {
+            _onKeyDownCallback ??= EventCallback.Factory.Create<KeyboardEventArgs>(this, OnKeyDown);
+            attrs["onkeydown"] = _onKeyDownCallback.Value;
+        }
+
+        return attrs;
     }
 
     private void OnKeyDown(KeyboardEventArgs args)

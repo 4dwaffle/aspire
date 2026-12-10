@@ -18,6 +18,7 @@ public partial class AspireMenu : FluentComponentBase
 
     private FluentMenu? _menu;
     private IReadOnlyList<MenuButtonItem>? _renderedItems;
+    private bool _hasMountedMenu;
     private bool _refreshMenuAfterRender;
     private bool _reopenInProgress;
     private bool? _appliedOpen;
@@ -77,13 +78,19 @@ public partial class AspireMenu : FluentComponentBase
 
     protected override void OnParametersSet()
     {
+        if (Open || Items.Count > 0)
+        {
+            _hasMountedMenu = true;
+        }
+
         if (!ReferenceEquals(_renderedItems, Items))
         {
             _renderedItems = Items;
             _refreshMenuAfterRender = Open;
         }
 
-        if (_appliedOpen != Open)
+        // Do not schedule a redundant CloseMenuAsync interop call before the menu has ever been opened.
+        if (_appliedOpen != Open && (_appliedOpen is not null || Open))
         {
             _refreshMenuAfterRender = true;
         }
@@ -148,25 +155,23 @@ public partial class AspireMenu : FluentComponentBase
 
     public async Task OpenAsync(int clientX, int clientY)
     {
-        if (_menu is not null)
-        {
-            _cursorLeft = clientX;
-            _cursorTop = clientY;
+        _hasMountedMenu = true;
+        _cursorLeft = clientX;
+        _cursorTop = clientY;
 
-            Style = new StyleBuilder()
-                .AddStyle("max-width", "368px")
-                .AddStyle("min-width", "64px")
-                .Build();
+        Style = new StyleBuilder()
+            .AddStyle("max-width", "368px")
+            .AddStyle("min-width", "64px")
+            .Build();
 
-            // Escape and light-dismiss update the browser popover before their asynchronous
-            // OpenedChanged notification reaches this component. Treat every cursor request as a
-            // new open/position request even when Open is still true.
-            _reopenInProgress = Open;
-            _refreshMenuAfterRender = true;
-            await SetOpenAsync(true);
+        // Escape and light-dismiss update the browser popover before their asynchronous
+        // OpenedChanged notification reaches this component. Treat every cursor request as a
+        // new open/position request even when Open is still true.
+        _reopenInProgress = Open && _menu is not null;
+        _refreshMenuAfterRender = true;
+        await SetOpenAsync(true);
 
-            StateHasChanged();
-        }
+        StateHasChanged();
     }
 
     private async Task HandleItemActivatedAsync(MenuButtonItem item)

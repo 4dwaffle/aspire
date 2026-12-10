@@ -281,6 +281,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         await ClearSelectedTracesFromDatabaseAsync(selectedResources).ConfigureAwait(false);
         await ClearSelectedMetricsFromDatabaseAsync(selectedResources).ConfigureAwait(false);
         ClearUnviewedErrorCounts(selectedResources);
+        IncrementLogsVersion();
         RaiseSubscriptionChanged(_logSubscriptions);
         RaiseSubscriptionChanged(_tracesSubscriptions);
         RaiseSubscriptionChanged(_metricsSubscriptions);
@@ -300,6 +301,7 @@ public sealed partial class SqliteTelemetryRepository : ITelemetryRepository, IT
         EnsureWritable();
         await ClearStructuredLogsFromDatabaseAsync(resourceKey).ConfigureAwait(false);
         ClearUnviewedErrorCounts(resourceKey);
+        IncrementLogsVersion();
         RaiseSubscriptionChanged(_logSubscriptions);
         RaiseSubscriptionChanged(_resourceSubscriptions);
     }

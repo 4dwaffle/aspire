@@ -16,6 +16,11 @@ public sealed partial class SqliteTelemetryRepository
     private readonly object _subscriptionLock = new();
     private readonly List<Subscription> _resourceSubscriptions = [];
     private readonly List<Subscription> _logSubscriptions = [];
+    private long _logsVersion = 1;
+
+    public long LogsVersion => Volatile.Read(ref _logsVersion);
+
+    private void IncrementLogsVersion() => Interlocked.Increment(ref _logsVersion);
     private readonly List<Subscription> _metricsSubscriptions = [];
     private readonly List<Subscription> _tracesSubscriptions = [];
     private readonly Dictionary<ResourceKey, int> _resourceUnviewedErrorLogs = [];
@@ -82,7 +87,11 @@ public sealed partial class SqliteTelemetryRepository
 
         if (changed)
         {
-            RaiseSubscriptionChanged(_logSubscriptions);
+            // Marking error logs as viewed only updates unviewed badge counts observed by
+            // SubscriptionType.Other listeners (e.g. ResourcesLayout, ApplicationSummary).
+            // Skipping SubscriptionType.Read listeners prevents StructuredLogs from self-triggering
+            // a redundant full-grid wipe and re-render immediately after loading its own rows.
+            RaiseSubscriptionChanged(_logSubscriptions, subscriptionTypeFilter: SubscriptionType.Other);
         }
     }
 
@@ -158,7 +167,7 @@ public sealed partial class SqliteTelemetryRepository
         return subscription;
     }
 
-    private void RaiseSubscriptionChanged(List<Subscription> subscriptions)
+    private void RaiseSubscriptionChanged(List<Subscription> subscriptions, SubscriptionType? subscriptionTypeFilter = null)
     {
         Subscription[] snapshot;
         lock (_subscriptionLock)
@@ -168,7 +177,10 @@ public sealed partial class SqliteTelemetryRepository
 
         foreach (var subscription in snapshot)
         {
-            subscription.Execute();
+            if (subscriptionTypeFilter is null || subscription.SubscriptionType == subscriptionTypeFilter.Value)
+            {
+                subscription.Execute();
+            }
         }
     }
 
@@ -191,6 +203,7 @@ public sealed partial class SqliteTelemetryRepository
         }
 
         PushLogsToWatchers(logs);
+        IncrementLogsVersion();
         RaiseSubscriptionChanged(_logSubscriptions);
         RaiseSubscriptionChanged(_resourceSubscriptions);
     }
