@@ -35,7 +35,7 @@
                     }
                     @if (ShowMeterName)
                     {
-                        <span class="meter-card-meter" title="@instrument.Parent.Name"><FluentHighlighter HighlightedText="@HighlightText" Text="@instrument.Parent.Name" /></span>
+                        <span class="meter-card-meter" title="@instrument.Parent.Name">@if (string.IsNullOrEmpty(HighlightText)){@instrument.Parent.Name}else{<FluentHighlighter HighlightedText="@HighlightText" Text="@instrument.Parent.Name" />}</span>
                     }
                 </div>
             }
@@ -46,12 +46,12 @@
                         <FluentIcon Value="@icon" Color="Color.Custom" CustomColor="currentColor" />
                     </span>
                 }
-                <span class="meter-card-name metric-instrument-title" data-tooltip="@instrument.Name"><FluentHighlighter HighlightedText="@HighlightText" Text="@instrument.Name" /></span>
+                <span class="meter-card-name metric-instrument-title" data-tooltip="@instrument.Name">@if (string.IsNullOrEmpty(HighlightText)){@instrument.Name}else{<FluentHighlighter HighlightedText="@HighlightText" Text="@instrument.Name" />}</span>
             </div>
 
             @if (!string.IsNullOrEmpty(instrument.Description))
             {
-                <div class="meter-card-description" data-tooltip="@instrument.Description"><FluentHighlighter HighlightedText="@HighlightText" Text="@instrument.Description" /></div>
+                <div class="meter-card-description" data-tooltip="@instrument.Description">@if (string.IsNullOrEmpty(HighlightText)){@instrument.Description}else{<FluentHighlighter HighlightedText="@HighlightText" Text="@instrument.Description" />}</div>
             }
 
             <div class="meter-card-body">

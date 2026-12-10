@@ -61,7 +61,7 @@
                                     RowClass="@GetRowClass"
                                     GenerateHeader="DataGridGeneratedHeaderType.Sticky"
                                     ItemSize="46"
-                                    OverscanCount="50"
+                                    OverscanCount="4"
                                     ResizableColumns="true"
                                     ResizeColumnOnAllRows="false"
                                     ItemsProvider="@GetData"
@@ -81,13 +81,20 @@
                                 <div class="trace-name-container">
                                     <span class="trace-name-content">
                                         <span style="padding-left:5px; border-left-width: 5px; border-left-style: solid; border-left-color: @(ColorGenerator.Instance.GetColorVariableByKey(GetResourceName(context.RootResource)));">
-                                            <FluentHighlighter HighlightedText="@(TracesViewModel.FilterText)" Text="@(context.FullName)" />
+                                            @if (string.IsNullOrEmpty(TracesViewModel.FilterText))
+                                            {
+                                                @context.FullName
+                                            }
+                                            else
+                                            {
+                                                <FluentHighlighter HighlightedText="@(TracesViewModel.FilterText)" Text="@(context.FullName)" />
+                                            }
                                         </span>
                                         <span class="trace-id">@OtlpHelpers.ToShortenedId(context.TraceId)</span>
                                     </span>
-                                    <span @onclick:stopPropagation="true">
-                                        @if (context.HasGenAI)
-                                        {
+                                    @if (context.HasGenAI)
+                                    {
+                                        <span @onclick:stopPropagation="true">
                                             <FluentButton Appearance="ButtonAppearance.Transparent"
                                                           IconOnly="true"
                                                           data-tooltip="@ControlsStringsLoc[nameof(ControlsStrings.GenAIDetailsTitle)]" aria-label="@ControlsStringsLoc[nameof(ControlsStrings.GenAIDetailsTitle)]"
@@ -95,8 +102,8 @@
                                                 <FluentIcon Icon="Icons.Regular.Size20.Sparkle"
                                                             Color="Color.Primary" />
                                             </FluentButton>
-                                        }
-                                    </span>
+                                        </span>
+                                    }
                                 </div>
                             </AspireTemplateColumn>
                             <AspireTemplateColumn ColumnId="@SpansColumn" ColumnManager="@_manager" Title="@Loc[nameof(Dashboard.Resources.Traces.TracesSpansColumnHeader)]">
