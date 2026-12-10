@@ -64,6 +64,7 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
     private IJSObjectReference? _jsModule;
     private bool _graphInitializing;
     private bool _graphInitialized;
+    private bool _hasOpenedGraph;
     private bool _isDisposing;
     private AspireMenu? _contextMenu;
     private bool _contextMenuOpen;
@@ -253,6 +254,8 @@ public sealed partial class ApplicationSummary : ComponentBase, IAsyncDisposable
         {
             return;
         }
+
+        _hasOpenedGraph = true;
 
         _graphInitializing = true;
         try
