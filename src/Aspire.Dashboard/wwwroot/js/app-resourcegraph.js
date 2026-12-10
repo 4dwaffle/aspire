@@ -1,7 +1,56 @@
 import './d3.v7.min.js'
-import { attachResourceGraphGame } from './app-resourcegraph-game.js'
 
 let resourceGraph = null;
+const attachedGameGraphs = new WeakSet();
+let resourceGraphGameModulePromise = null;
+
+function isGameLaunchKey(event) {
+    return (event.key === 'o' || event.key === 'O') &&
+        !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
+        !event.target?.closest?.('a, button, fluent-button, [role="button"], input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+}
+
+// Lazy-load the 96 KB Aspire Outage game module only when the user explicitly clicks Play
+// or presses O on the focused resource graph, avoiding downloading it on ordinary graph visits.
+function attachLazyResourceGraphGame(graph, strings, gameModuleUrl) {
+    const svg = typeof graph?.svg?.node === 'function' ? graph.svg.node() : null;
+    const container = svg?.closest?.('.resource-graph-container');
+    if (!container || attachedGameGraphs.has(svg)) {
+        return;
+    }
+    attachedGameGraphs.add(svg);
+
+    const launch = (opener) => {
+        if (!resourceGraphGameModulePromise) {
+            resourceGraphGameModulePromise = import(gameModuleUrl || './app-resourcegraph-game.js').catch((err) => {
+                resourceGraphGameModulePromise = null;
+                throw err;
+            });
+        }
+        resourceGraphGameModulePromise.then(({ launchResourceGraphGame }) => {
+            if (svg.isConnected) {
+                launchResourceGraphGame(graph, svg, opener, strings);
+            }
+        });
+    };
+
+    // The container outlives this SVG when the graph is rendered again, hence the isConnected checks.
+    const onKeyDown = (event) => {
+        if (svg.isConnected && isGameLaunchKey(event)) {
+            event.preventDefault();
+            event.stopPropagation();
+            launch(null);
+        }
+    };
+    const onPlayClick = (event) => {
+        if (svg.isConnected) {
+            launch(event.currentTarget);
+        }
+    };
+
+    container.addEventListener('keydown', onKeyDown);
+    container.querySelector('.graph-game')?.addEventListener('click', onPlayClick);
+}
 const resourceNodeRadius = 53;
 const resourceLinkMaskRadius = resourceNodeRadius + 3;
 const selectedNodeScale = 1.2;
@@ -14,13 +63,13 @@ const tagBoundaryBasePadding = 24;
 const tagBoundaryPaddingPerLevel = 28;
 const tagGroupGap = 24;
 
-export function initializeResourcesGraph(resourcesInterop, graphIcons, enableTagSelection) {
+export function initializeResourcesGraph(resourcesInterop, graphIcons, enableTagSelection, gameModuleUrl) {
     resourceGraph = new ResourceGraph(resourcesInterop, graphIcons, enableTagSelection);
     resourceGraph.resize();
     // Pages that don't offer the Aspire Outage game (the previous dashboard experience) pass no game strings. Don't
     // attach it there: besides the Play button, it would also take the O key from the dashboard's global shortcuts.
     if (graphIcons?.game) {
-        attachResourceGraphGame(resourceGraph, graphIcons.game);
+        attachLazyResourceGraphGame(resourceGraph, graphIcons.game, gameModuleUrl);
     }
 
     const observer = new ResizeObserver(function () {

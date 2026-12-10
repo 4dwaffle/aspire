@@ -2327,6 +2327,10 @@ export function attachResourceGraphGame(graph, strings) {
     container.querySelector('.graph-game')?.addEventListener('click', onPlayClick);
 }
 
+export function launchResourceGraphGame(graph, svg, opener, strings) {
+    launchGame(graph, svg, opener, strings);
+}
+
 function launchGame(graph, svg, opener, strings) {
     if (activeGame) {
         return;
