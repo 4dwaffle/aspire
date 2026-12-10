@@ -28,6 +28,35 @@ public class BlazorAssetsTests
     }
 
     [Fact]
+    public void Favicon_UsesSvgIconWithCompactIcoFallback()
+    {
+        var repoRoot = GetRepoRoot();
+        var wwwroot = Path.Combine(repoRoot, "src", "Aspire.Dashboard", "wwwroot");
+        var svgPath = Path.Combine(wwwroot, "favicon.svg");
+        var icoPath = Path.Combine(wwwroot, "favicon.ico");
+        var appPath = Path.Combine(repoRoot, "src", "Aspire.Dashboard", "Components", "App.razor");
+
+        Assert.True(File.Exists(svgPath), $"Expected SVG favicon at {svgPath}");
+        Assert.True(File.Exists(icoPath), $"Expected fallback ICO favicon at {icoPath}");
+        Assert.True(new FileInfo(svgPath).Length < 4096, "SVG favicon should remain compact.");
+        Assert.True(new FileInfo(icoPath).Length < 8192, "Fallback ICO favicon should use compressed icon frames.");
+
+        var app = File.ReadAllText(appPath);
+        Assert.Contains("""<link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />""", app, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResourceGraphGame_IsDynamicallyImported()
+    {
+        var repoRoot = GetRepoRoot();
+        var graphJsPath = Path.Combine(repoRoot, "src", "Aspire.Dashboard", "wwwroot", "js", "app-resourcegraph.js");
+        var graphJs = File.ReadAllText(graphJsPath);
+
+        Assert.DoesNotContain("from './app-resourcegraph-game.js'", graphJs, StringComparison.Ordinal);
+        Assert.Contains("import(gameModuleUrl || './app-resourcegraph-game.js')", graphJs, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BlazorScript_UsesAssetReference()
     {
         var appPath = Path.Combine(GetRepoRoot(), "src", "Aspire.Dashboard", "Components", "App.razor");
