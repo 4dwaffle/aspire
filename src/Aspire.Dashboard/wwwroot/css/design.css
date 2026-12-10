@@ -1,9 +1,22 @@
+/* Geist is split into Basic Latin + UI punctuation and Extended unicode-range subsets (weights 400-700,
+   matching the dashboard's type ramp) so Latin views download ~12.6 KB instead of the full ~70 KB font
+   while preserving 100% Unicode coverage on demand. */
 @font-face {
     font-family: "Geist";
     font-style: normal;
-    font-weight: 100 900;
+    font-weight: 400 700;
     font-display: swap;
-    src: url("../fonts/geist/Geist-Variable.woff2") format("woff2");
+    src: url("../fonts/geist/Geist-Latin.woff2") format("woff2");
+    unicode-range: U+0020-007E, U+00A0, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+
+@font-face {
+    font-family: "Geist";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("../fonts/geist/Geist-Extended.woff2") format("woff2");
+    unicode-range: U+00A1-00AC, U+00AE-00B6, U+00B8-00D6, U+00D8-052F, U+0E3F, U+1E00-1EFF, U+201A, U+201E, U+2020-2021, U+2028-2029, U+2030-27BF, U+3003, U+301C, U+A78B-A78C, U+F8FF, U+FB01-FB02;
 }
 
 .resource-graph-container {
@@ -93,19 +106,40 @@
 @font-face {
     font-family: "Geist Mono";
     font-style: normal;
-    font-weight: 100 900;
+    font-weight: 400 700;
     font-display: swap;
-    src: url("../fonts/geist/GeistMono-Variable.woff2") format("woff2");
+    src: url("../fonts/geist/GeistMono-Latin.woff2") format("woff2");
+    unicode-range: U+0020-007E, U+00A0, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+
+@font-face {
+    font-family: "Geist Mono";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("../fonts/geist/GeistMono-Extended.woff2") format("woff2");
+    unicode-range: U+00A1-00AC, U+00AE-00B6, U+00B8-00D6, U+00D8-052F, U+0E3F, U+1E00-1EFF, U+201A, U+201E, U+2020-2021, U+2028-2029, U+2030-27BF, U+3003, U+301C, U+A78B-A78C, U+F8FF;
 }
 
 /* Literal weights, not the --aspire-font-weight-* tokens: var() is invalid in an @font-face descriptor, and the faces
-   would all register at one weight, so every Poppins heading would render with the last file, 700. */
+   would all register at one weight, so every Poppins heading would render with the last file, 700.
+   Each weight is split into Basic Latin + UI punctuation and Latin Supplement unicode-range subsets. */
 @font-face {
     font-family: "Poppins";
     font-style: normal;
     font-weight: 500;
     font-display: swap;
     src: url("../fonts/poppins/latin-500-normal.woff2") format("woff2");
+    unicode-range: U+0020-007E, U+00A0, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+
+@font-face {
+    font-family: "Poppins";
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url("../fonts/poppins/latin-sup-500-normal.woff2") format("woff2");
+    unicode-range: U+00A1-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+201A, U+201E, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215;
 }
 
 @font-face {
@@ -114,6 +148,16 @@
     font-weight: 600;
     font-display: swap;
     src: url("../fonts/poppins/latin-600-normal.woff2") format("woff2");
+    unicode-range: U+0020-007E, U+00A0, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+
+@font-face {
+    font-family: "Poppins";
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url("../fonts/poppins/latin-sup-600-normal.woff2") format("woff2");
+    unicode-range: U+00A1-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+201A, U+201E, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215;
 }
 
 @font-face {
@@ -122,6 +166,16 @@
     font-weight: 700;
     font-display: swap;
     src: url("../fonts/poppins/latin-700-normal.woff2") format("woff2");
+    unicode-range: U+0020-007E, U+00A0, U+00B7, U+00D7, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026;
+}
+
+@font-face {
+    font-family: "Poppins";
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url("../fonts/poppins/latin-sup-700-normal.woff2") format("woff2");
+    unicode-range: U+00A1-00B6, U+00B8-00D6, U+00D8-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+201A, U+201E, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+2215;
 }
 
 .card-header-icon {
