@@ -659,6 +659,30 @@ public class AtsPythonCodeGeneratorTests
     public Task GeneratedCode_PreservesUnicodeWithLegacyStdinEncodingOnWindows()
         => GeneratedCode_PreservesUnicodeWithLegacyStdinEncoding("python");
 
+    [Fact]
+    [RequiresTools(["python3"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
+    public Task GeneratedList_BehavesLikePythonList_Python3()
+        => GeneratedList_BehavesLikePythonList("python3");
+
+    [Fact]
+    [RequiresTools(["python"])]
+    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
+    public Task GeneratedList_BehavesLikePythonList_Python()
+        => GeneratedList_BehavesLikePythonList("python");
+
+    [Fact]
+    [RequiresTools(["python3"])]
+    [SkipOnPlatform(TestPlatforms.Windows, "Uses the Unix Python executable.")]
+    public Task GeneratedReferenceExpression_AllowsEmptyFormat_Python3()
+        => GeneratedReferenceExpression_AllowsEmptyFormat("python3");
+
+    [Fact]
+    [RequiresTools(["python"])]
+    [SkipOnPlatform(TestPlatforms.Linux | TestPlatforms.OSX | TestPlatforms.FreeBSD, "Uses the Windows Python executable.")]
+    public Task GeneratedReferenceExpression_AllowsEmptyFormat_Python()
+        => GeneratedReferenceExpression_AllowsEmptyFormat("python");
+
     private async Task GeneratedCollectionParameters_PreserveJsonShape(string pythonExecutable, string scenario)
     {
         var withoutBuilderOptionsDto = scenario.StartsWith("builder_options_without_dto", StringComparison.Ordinal);
@@ -952,6 +976,82 @@ public class AtsPythonCodeGeneratorTests
             assert aspire_app.TestConfigs.UnicodeGreeting == "\u4f60\u597d\u3053\u3093\u306b\u3061\u306f"
             """,
             standardIoEncoding: "cp1252:surrogateescape");
+    }
+
+    private Task GeneratedList_BehavesLikePythonList(string pythonExecutable)
+    {
+        var files = _generator.GenerateDistributedApplication(CreateContextFromTestAssembly());
+        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+            """
+            import aspire_app
+
+            items = ["foo", 1, None]
+
+            # Matches the argument names and bounds checks in CollectionExports.cs.
+            def list_set(list, index, value):
+                if 0 <= index < len(items):
+                    items[index] = value
+
+            def list_insert(list, index, item):
+                if 0 <= index <= len(items):
+                    items.insert(index, item)
+
+            capabilities = {
+                "Aspire.Hosting/List.length": lambda list: len(items),
+                "Aspire.Hosting/List.get": lambda list, index: items[index] if 0 <= index < len(items) else None,
+                "Aspire.Hosting/List.set": list_set,
+                "Aspire.Hosting/List.insert": list_insert,
+                "Aspire.Hosting/List.removeAt": lambda list, index: items.pop(index) is not None,
+                "Aspire.Hosting/List.toArray": lambda list: items.copy(),
+            }
+
+            client = aspire_app.AspireClient("unused")
+            client.invoke_capability = lambda capability_id, args, kwargs=None: capabilities[capability_id](**args)
+            actual = aspire_app.AspireList(aspire_app.Handle({"$handle": "list", "$type": "unused"}), client)
+
+            assert [actual[0], actual[1], actual[2], actual[-3]] == ["foo", 1, None, "foo"]
+            assert list(actual) == ["foo", 1, None]
+            assert "foo" in actual
+
+            actual.append("last")
+            actual.insert(0, "first")
+            actual.insert(-1, "middle")
+            actual.insert(100, "end")
+            actual[-1] = "END"
+            assert items == ["first", "foo", 1, None, "middle", "last", "END"], items
+
+            assert actual.pop() == "END"
+            del actual[-1]
+            actual.remove("foo")
+            assert items == ["first", 1, None, "middle"], items
+
+            for operation in (
+                lambda: actual[4],
+                lambda: actual[-5],
+                lambda: actual.__setitem__(4, "x"),
+                lambda: actual.__delitem__(4),
+            ):
+                try:
+                    operation()
+                except IndexError:
+                    pass
+                else:
+                    raise AssertionError("Expected IndexError")
+            """);
+    }
+
+    private Task GeneratedReferenceExpression_AllowsEmptyFormat(string pythonExecutable)
+    {
+        var files = _generator.GenerateDistributedApplication(CreateContextFromTestAssembly());
+        return ExecuteGeneratedPythonAsync(pythonExecutable, files["aspire_app.py"],
+            """
+            import aspire_app
+
+            assert aspire_app.string_expr("").to_json() == {"$expr": {"format": ""}}
+
+            actual = aspire_app.conditional_expr("condition", match="x", when_true="-v", when_false="").to_json()
+            assert actual["$expr"]["whenFalse"] == {"$expr": {"format": ""}}, actual
+            """);
     }
 
     private Task GeneratedNullableReturns_PreserveJsonNull(string pythonExecutable)

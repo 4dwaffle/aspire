@@ -1275,7 +1275,7 @@ class ReferenceExpression:
                     "matchValue": self._match_value,
                 }
             }
-        if self._format:
+        if self._format is not None:
             result: dict[str, typing.Any] = {
                 "$expr": {
                     "format": self._format,
@@ -1432,9 +1432,21 @@ class AspireList(typing.MutableSequence[TItem]):
             raise NotImplementedError("Get by slice not yet supported.")
         result = self._client.invoke_capability(
             "Aspire.Hosting/List.get",
-            {"list": self._handle, "index": index}
+            {"list": self._handle, "index": self._resolve_index(index)}
         )
-        return list(result)
+        return result
+
+    def __iter__(self) -> typing.Iterator[TItem]:
+        '''Returns an iterator over a copy of the elements.'''
+        return iter(self._to_array())
+
+    def _resolve_index(self, index: int) -> int:
+        length = len(self)
+        if index < 0:
+            index += length
+        if not 0 <= index < length:
+            raise IndexError("list index out of range")
+        return index
 
     @typing.overload
     def __setitem__(self, index: int, value: TItem) -> None: ...
@@ -1446,7 +1458,7 @@ class AspireList(typing.MutableSequence[TItem]):
             raise NotImplementedError("Set by slice not yet supported.")
         self._client.invoke_capability(
             "Aspire.Hosting/List.set",
-            {"list": self._handle, "index": index, "value": value}
+            {"list": self._handle, "index": self._resolve_index(index), "value": value}
         )
 
     @typing.overload
@@ -1459,13 +1471,15 @@ class AspireList(typing.MutableSequence[TItem]):
             raise NotImplementedError("Delete by slice not yet supported.")
         self._client.invoke_capability(
             "Aspire.Hosting/List.removeAt",
-            {"list": self._handle, "index": index}
+            {"list": self._handle, "index": self._resolve_index(index)}
         )
 
     def insert(self, index: int, value: TItem) -> None:
         '''Inserts an element at the specified index.'''
+        length = len(self)
+        index = max(index + length, 0) if index < 0 else min(index, length)
         self._client.invoke_capability(
-            "Aspire.Hosting/List.set",
+            "Aspire.Hosting/List.insert",
             {"list": self._handle, "index": index, "item": value}
         )
 
