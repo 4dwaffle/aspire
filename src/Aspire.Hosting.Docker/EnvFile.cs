@@ -130,17 +130,28 @@ internal sealed class EnvFile
         key = string.Empty;
         value = string.Empty;
         var trimmed = line.TrimStart();
-        if (!trimmed.StartsWith('#') && trimmed.Contains('='))
+        if (trimmed.StartsWith('#'))
         {
-            var eqIndex = trimmed.IndexOf('=');
-            if (eqIndex > 0)
-            {
-                key = trimmed[..eqIndex].Trim();
-                value = eqIndex < trimmed.Length - 1 ? trimmed[(eqIndex + 1)..] : string.Empty;
-                return true;
-            }
+            return false;
         }
-        return false;
+
+        // Compose accepts KEY=value, KEY: value and both with an "export " prefix.
+        // https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/#env-file-syntax
+        var separatorIndex = trimmed.AsSpan().IndexOfAny('=', ':');
+        if (separatorIndex <= 0)
+        {
+            return false;
+        }
+
+        const string ExportPrefix = "export";
+        key = trimmed[..separatorIndex].Trim();
+        if (key.StartsWith(ExportPrefix, StringComparison.Ordinal) && key.Length > ExportPrefix.Length && char.IsWhiteSpace(key[ExportPrefix.Length]))
+        {
+            key = key[ExportPrefix.Length..].TrimStart();
+        }
+
+        value = trimmed[(separatorIndex + 1)..];
+        return true;
     }
 
     private static int FindClosingQuote(ReadOnlySpan<char> value, char quote)

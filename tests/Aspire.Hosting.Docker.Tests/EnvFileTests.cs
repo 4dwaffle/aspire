@@ -58,6 +58,28 @@ public class EnvFileTests(ITestOutputHelper outputHelper)
     }
 
     [Theory]
+    [InlineData("KEY=http://localhost", "KEY", "http://localhost")]
+    [InlineData("KEY: value", "KEY", " value")]
+    [InlineData("KEY: a=b", "KEY", " a=b")]
+    [InlineData("KEY : 'quoted'", "KEY", " 'quoted'")]
+    [InlineData("export KEY=value", "KEY", "value")]
+    [InlineData("export\tKEY: value", "KEY", " value")]
+    [InlineData("export=value", "export", "value")]
+    [InlineData("exported=value", "exported", "value")]
+    public void Load_ComposeKeySyntax_PreservesValueOnSave(string line, string key, string value)
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var envFilePath = Path.Combine(workspace.Path, ".env");
+        File.WriteAllLines(envFilePath, [line]);
+
+        var envFile = EnvFile.Load(envFilePath);
+        envFile.Add(key, value: null, comment: null);
+        envFile.Save(includeValues: false);
+
+        Assert.Equal([$"{key}={value}", ""], File.ReadAllLines(envFilePath));
+    }
+
+    [Theory]
     [InlineData("'\n'")]
     [InlineData("\"\n\"")]
     [InlineData("'hello\nescaped \\' quote\nworld'")]
