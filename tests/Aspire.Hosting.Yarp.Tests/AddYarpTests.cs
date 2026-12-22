@@ -109,6 +109,38 @@ public class AddYarpTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public void VerifyContainerHostedYarpKeepsDistinctEndpointsOfTheSameResource()
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Run);
+
+        var backend = builder.AddResource(new TestServiceDiscoveryResource("backend"))
+            .WithHttpEndpoint()
+            .WithHttpEndpoint(name: "admin")
+            .WithHttpEndpoint(name: "metrics");
+
+        var yarp = builder.AddYarp("yarp")
+            .WithConfiguration(config =>
+            {
+                config.AddRoute("/api", backend);
+                config.AddRoute("/admin", backend.GetEndpoint("admin"));
+                config.AddRoute("/metrics", backend.GetEndpoint("metrics"));
+                config.AddRoute("/admin/users", backend.GetEndpoint("admin"));
+                config.AddRoute("/api/users", backend);
+            });
+
+        Assert.Equal(
+            ["cluster_backend", "cluster_backend_2", "cluster_backend_3", "cluster_backend_2", "cluster_backend"],
+            yarp.Resource.Routes.Select(r => r.RouteConfig.ClusterId));
+
+        var env = new Dictionary<string, object>();
+        YarpEnvConfigGenerator.PopulateEnvVariables(env, yarp.Resource.Routes, yarp.Resource.Clusters);
+
+        Assert.Equal("http://backend", env["REVERSEPROXY__CLUSTERS__cluster_backend__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal("http://_admin.backend", env["REVERSEPROXY__CLUSTERS__cluster_backend_2__DESTINATIONS__destination1__ADDRESS"]);
+        Assert.Equal("http://_metrics.backend", env["REVERSEPROXY__CLUSTERS__cluster_backend_3__DESTINATIONS__destination1__ADDRESS"]);
+    }
+
+    [Fact]
     public async Task VerifyContainerHostedYarpRejectsExistingGeneratedEnvironmentKey()
     {
         const string PathKey = "REVERSEPROXY__ROUTES__route0__MATCH__PATH";

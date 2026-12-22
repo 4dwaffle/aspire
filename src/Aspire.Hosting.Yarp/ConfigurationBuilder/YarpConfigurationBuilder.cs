@@ -138,10 +138,39 @@ internal sealed class YarpConfigurationBuilder(
             var clusterId = syncRoot is not null && generatedIdPrefix is not null
                 ? $"{configurationPrefix}{generatedIdPrefix}{clusters.Count}"
                 : $"{configurationPrefix}cluster_{name}";
+            if (syncRoot is null && generatedIdPrefix is not null)
+            {
+                clusterId = GetContainerClusterId(clusterId, targets[0]);
+            }
             var cluster = new YarpCluster(clusterId, targets, syncRoot);
             clusters.Add(cluster);
             addReference?.Invoke();
             return cluster;
         }
+    }
+
+    private string GetContainerClusterId(string baseId, object target)
+    {
+        // Clusters with the same ID are merged. Only rename those with different targets, so existing configuration keys don't change.
+        var clusterId = baseId;
+        for (var suffix = 2; clusters.Any(c => IsSameId(c) && !HasSameTarget(c)); suffix++)
+        {
+            clusterId = $"{baseId}_{suffix}";
+        }
+
+        return clusterId;
+
+        bool IsSameId(YarpCluster cluster) =>
+            string.Equals(cluster.ClusterConfig.ClusterId, clusterId, StringComparison.OrdinalIgnoreCase);
+
+        bool HasSameTarget(YarpCluster cluster) =>
+            cluster.TargetSources is [var existing] &&
+            (existing, target) switch
+            {
+                (EndpointReference left, EndpointReference right) =>
+                    ReferenceEquals(left.Resource, right.Resource) &&
+                    string.Equals(left.EndpointName, right.EndpointName, StringComparison.OrdinalIgnoreCase),
+                _ => ReferenceEquals(existing, target)
+            };
     }
 }
