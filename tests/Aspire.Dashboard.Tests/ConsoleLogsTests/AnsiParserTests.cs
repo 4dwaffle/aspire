@@ -304,6 +304,15 @@ public class AnsiParserTests
         Assert.Equal(expectedOutput, result.ConvertedText);
     }
 
+    [Theory]
+    [InlineData("\x1B]8;;abc\x1B")]
+    [InlineData("\x1B]8;;abc\x1B\\text\x1B")]
+    [InlineData("\x1B]8;;abc\x1B\\text\x1B]")]
+    public void ConvertToHtml_HandlesTruncatedLink(string input)
+    {
+        Assert.NotNull(AnsiParser.ConvertToHtml(input).ConvertedText);
+    }
+
     [Fact]
     public void ConvertToHtml_HandlesInvalidAnsi256ColorCode()
     {
