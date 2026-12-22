@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -1971,6 +1972,51 @@ public class AppHostSdkTargetsTests(ITestOutputHelper outputHelper)
             if (executionTask is not null)
             {
                 _ = await executionTask.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAspireCliCommandReportsFailureWhenChildProcessCannotBeTerminated()
+    {
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        var commandPath = Path.Combine(workspace.Path, OperatingSystem.IsWindows() ? "hang.cmd" : "hang");
+        await File.WriteAllTextAsync(
+            commandPath,
+            OperatingSystem.IsWindows()
+                ? "@echo off\r\nping -n 3601 127.0.0.1 > nul\r\n"
+                : "#!/bin/sh\nsleep 3600\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(commandPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        Process? runningProcess = null;
+        var task = new RunAspireCliCommand
+        {
+            FileName = commandPath,
+            TimeoutMilliseconds = 1,
+            TestTerminateProcess = process =>
+            {
+                runningProcess = Process.GetProcessById(process.Id);
+                throw new AggregateException("Not all processes could be terminated.", new Win32Exception(5));
+            }
+        };
+
+        try
+        {
+            Assert.True(await Task.Run(task.Execute));
+
+            Assert.True(task.TimedOut);
+            Assert.StartsWith(
+                $"The timed-out command '{commandPath}' could not be terminated: Not all processes could be terminated.",
+                task.FailureMessage);
+        }
+        finally
+        {
+            using (runningProcess)
+            {
+                runningProcess?.Kill(entireProcessTree: true);
             }
         }
     }
