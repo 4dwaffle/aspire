@@ -167,9 +167,10 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
         {
             var isTempFile = directory is null;
 
-            var path = TempDirectory is null
-                ? Path.Combine(directory ?? s_temporaryStorage.CreateTempSubdirectory("aspire").FullName, $"{Name.ToLowerInvariant()}.module.bicep")
-                : Path.Combine(TempDirectory, $"{Name.ToLowerInvariant()}.module.bicep");
+            var temporaryDirectory = isTempFile && TempDirectory is null
+                ? s_temporaryStorage.CreateTempSubdirectory("aspire").FullName
+                : null;
+            var path = Path.Combine(TempDirectory ?? directory ?? temporaryDirectory!, $"{Name.ToLowerInvariant()}.module.bicep");
 
             if (TemplateResourceName is null)
             {
@@ -190,7 +191,7 @@ public class AzureBicepResource : Resource, IAzureResource, IResourceWithParamet
                 resourceStream.CopyTo(fs);
             }
 
-            return new(path, isTempFile && deleteTemporaryFileOnDispose);
+            return new(path, isTempFile && deleteTemporaryFileOnDispose) { TemporaryDirectory = temporaryDirectory };
         }
 
         // When TemplateFile is specified, return the original path directly.
@@ -517,6 +518,11 @@ public readonly struct BicepTemplateFile(string path, bool deleteFileOnDispose) 
     public string Path { get; } = path;
 
     /// <summary>
+    /// The directory created to hold only this file, deleted together with it.
+    /// </summary>
+    internal string? TemporaryDirectory { get; init; }
+
+    /// <summary>
     /// Releases the resources used by the current instance of <see cref="BicepTemplateFile" />.
     /// </summary>
     public void Dispose()
@@ -524,6 +530,11 @@ public readonly struct BicepTemplateFile(string path, bool deleteFileOnDispose) 
         if (deleteFileOnDispose)
         {
             File.Delete(Path);
+
+            if (Directory.Exists(TemporaryDirectory))
+            {
+                Directory.Delete(TemporaryDirectory);
+            }
         }
     }
 }
