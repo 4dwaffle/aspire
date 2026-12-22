@@ -776,12 +776,23 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
 
     private static async Task<WaitForResourceResponse> WaitForHealthyAsync(ResourceNotificationService notificationService, WaitResourceTarget target, CancellationToken cancellationToken)
     {
-        var resourceEvent = await WaitForResourceEventAsync(
-            notificationService,
-            target,
-            re => ResourceNotificationService.ShouldYieldHealthyWait(WaitBehavior.StopOnResourceUnavailable, re.Snapshot),
-            $"Resource '{target.DisplayName}' failed to become healthy before the operation was cancelled.",
-            cancellationToken).ConfigureAwait(false);
+        var resourceEvent = await WaitForHealthyOrUnavailableAsync(target).ConfigureAwait(false);
+
+        if (resourceEvent.Snapshot.HealthStatus == HealthStatus.Healthy)
+        {
+            var readyTarget = new WaitResourceTarget(target.DisplayName, resourceEvent.ResourceId, null);
+            var readyEvent = await WaitForResourceEventAsync(
+                notificationService,
+                readyTarget,
+                re => re.Snapshot.ResourceReadyEvent is not null,
+                $"Resource '{target.DisplayName}' failed to execute the resource ready event before the operation was cancelled.",
+                cancellationToken).ConfigureAwait(false);
+
+            await readyEvent.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            // The resource can stop being healthy while its ready callbacks run, so check the latest snapshot.
+            resourceEvent = await WaitForHealthyOrUnavailableAsync(readyTarget).ConfigureAwait(false);
+        }
 
         if (resourceEvent.Snapshot.HealthStatus != HealthStatus.Healthy)
         {
@@ -801,21 +812,20 @@ internal sealed class AuxiliaryBackchannelRpcTarget(
             };
         }
 
-        resourceEvent = await WaitForResourceEventAsync(
-            notificationService,
-            new WaitResourceTarget(target.DisplayName, resourceEvent.ResourceId, null),
-            re => re.Snapshot.ResourceReadyEvent is not null,
-            $"Resource '{target.DisplayName}' failed to execute the resource ready event before the operation was cancelled.",
-            cancellationToken).ConfigureAwait(false);
-
-        await resourceEvent.Snapshot.ResourceReadyEvent!.EventTask.WaitAsync(cancellationToken).ConfigureAwait(false);
-
         return new WaitForResourceResponse
         {
             Success = true,
             State = resourceEvent.Snapshot.State?.Text,
             HealthStatus = resourceEvent.Snapshot.HealthStatus?.ToString()
         };
+
+        Task<ResourceEvent> WaitForHealthyOrUnavailableAsync(WaitResourceTarget waitTarget) =>
+            WaitForResourceEventAsync(
+                notificationService,
+                waitTarget,
+                re => ResourceNotificationService.ShouldYieldHealthyWait(WaitBehavior.StopOnResourceUnavailable, re.Snapshot),
+                $"Resource '{waitTarget.DisplayName}' failed to become healthy before the operation was cancelled.",
+                cancellationToken);
     }
 
     private static async Task<WaitForResourceResponse> WaitForRunningAsync(ResourceNotificationService notificationService, WaitResourceTarget target, CancellationToken cancellationToken)
