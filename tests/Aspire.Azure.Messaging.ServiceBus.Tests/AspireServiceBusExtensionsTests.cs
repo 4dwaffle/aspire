@@ -5,7 +5,9 @@ using System.Reflection;
 using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Xunit;
 using Xunit.Sdk;
 
@@ -50,6 +52,26 @@ public class AspireServiceBusExtensionsTests
             host.Services.GetRequiredService<ServiceBusClient>();
 
         Assert.Equal(ConformanceTests.FullyQualifiedNamespace, client.FullyQualifiedNamespace);
+    }
+
+    [Theory]
+    [InlineData("HealthCheckQueueName")]
+    [InlineData("HealthCheckTopicName")]
+    public void HealthCheckCanBeCreatedWithDefaultCredential(string entitySetting)
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>("ConnectionStrings:sb", ConformanceTests.FullyQualifiedNamespace),
+            new KeyValuePair<string, string?>($"Aspire:Azure:Messaging:ServiceBus:{entitySetting}", "entity")
+        ]);
+
+        builder.AddAzureServiceBusClient("sb");
+
+        using var host = builder.Build();
+        var options = host.Services.GetRequiredService<IOptions<HealthCheckServiceOptions>>().Value;
+        var registration = Assert.Single(options.Registrations);
+
+        Assert.NotNull(registration.Factory(host.Services));
     }
 
     [Theory]
