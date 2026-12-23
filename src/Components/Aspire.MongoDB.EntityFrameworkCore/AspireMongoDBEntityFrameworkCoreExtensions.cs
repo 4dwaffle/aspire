@@ -61,7 +61,10 @@ public static class AspireMongoDBEntityFrameworkCoreExtensions
         {
             settings.DatabaseName = databaseName;
         }
-        else if (string.IsNullOrEmpty(settings.DatabaseName) && !string.IsNullOrEmpty(settings.ConnectionString))
+
+        configureSettings?.Invoke(settings);
+
+        if (string.IsNullOrEmpty(settings.DatabaseName) && !string.IsNullOrEmpty(settings.ConnectionString))
         {
             // Try to extract database name from connection string
             var mongoUrl = MongoUrl.Create(settings.ConnectionString);
@@ -70,8 +73,6 @@ public static class AspireMongoDBEntityFrameworkCoreExtensions
                 settings.DatabaseName = mongoUrl.DatabaseName;
             }
         }
-
-        configureSettings?.Invoke(settings);
 
         builder.Services.AddDbContextPool<TContext>(ConfigureDbContext);
 

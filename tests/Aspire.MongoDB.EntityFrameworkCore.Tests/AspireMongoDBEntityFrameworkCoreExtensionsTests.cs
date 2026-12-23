@@ -41,6 +41,22 @@ public class AspireMongoDBEntityFrameworkCoreExtensionsTests
     }
 
     [Fact]
+    public void DatabaseNameExtractedFromConnectionStringSetInCode()
+    {
+        var builder = Host.CreateEmptyApplicationBuilder(null);
+
+        builder.AddMongoDbContext<TestDbContext>(
+            "mongodb",
+            configureSettings: settings => settings.ConnectionString = "mongodb://localhost:27017/myDatabase",
+            configureDbContextOptions: ConfigureDbContextOptionsBuilderForTesting);
+
+        using var host = builder.Build();
+        var context = host.Services.GetRequiredService<TestDbContext>();
+        var mongoExtension = context.Options.FindExtension<MongoOptionsExtension>();
+        Assert.Equal("myDatabase", mongoExtension?.DatabaseName);
+    }
+
+    [Fact]
     public void ExplicitDatabaseNameOverridesConnectionString()
     {
         var builder = Host.CreateEmptyApplicationBuilder(null);
