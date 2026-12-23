@@ -27,6 +27,12 @@ public sealed partial class AzureBlobStorageContainerSettings : AzureStorageBlob
             return;
         }
 
+        if (Uri.TryCreate(connectionString, UriKind.Absolute, out var serviceUri))
+        {
+            ServiceUri = serviceUri;
+            return;
+        }
+
         var builder = new DbConnectionStringBuilder() { ConnectionString = connectionString };
 
         if (builder.TryGetValue("ContainerName", out var containerName))

@@ -51,6 +51,17 @@ public sealed class AzureDataLakeFileSystemSettingsTests
         Assert.Null(settings.ServiceUri);
     }
 
+    [Fact]
+    public void ParseConnectionStringWithServiceUriOnly()
+    {
+        var settings = new AzureDataLakeFileSystemSettings();
+
+        ((IConnectionStringSettings)settings).ParseConnectionString("https://example.dfs.core.windows.net/");
+
+        Assert.Equal("https://example.dfs.core.windows.net/", settings.ServiceUri?.ToString());
+        Assert.Null(settings.ConnectionString);
+    }
+
     [Theory]
     [InlineData("Endpoint=not-a-uri;FileSystemName=my-files")]
     public void ParseConnectionStringWithNotAUri(string connectionString)

@@ -51,6 +51,17 @@ public class AzureStorageQueueSettingsTests
         Assert.Null(settings.ServiceUri);
     }
 
+    [Fact]
+    public void ParseConnectionString_With_ServiceUriOnly()
+    {
+        var settings = new AzureStorageQueueSettings();
+
+        ((IConnectionStringSettings)settings).ParseConnectionString("https://example.queue.core.windows.net/");
+
+        Assert.Equal("https://example.queue.core.windows.net/", settings.ServiceUri?.ToString());
+        Assert.Null(settings.ConnectionString);
+    }
+
     [Theory]
     [InlineData($"Endpoint=not-a-uri;QueueName=my-queue")]
     public void ParseConnectionString_With_NotAUri(string connectionString)

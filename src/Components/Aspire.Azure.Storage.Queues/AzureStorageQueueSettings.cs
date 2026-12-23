@@ -27,6 +27,12 @@ public sealed partial class AzureStorageQueueSettings : AzureStorageQueuesSettin
             return;
         }
 
+        if (Uri.TryCreate(connectionString, UriKind.Absolute, out var serviceUri))
+        {
+            ServiceUri = serviceUri;
+            return;
+        }
+
         var builder = new DbConnectionStringBuilder() { ConnectionString = connectionString };
 
         if (builder.TryGetValue("QueueName", out var queueName))

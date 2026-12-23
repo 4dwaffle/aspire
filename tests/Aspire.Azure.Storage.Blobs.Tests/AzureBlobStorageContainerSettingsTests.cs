@@ -51,6 +51,17 @@ public class AzureBlobStorageContainerSettingsTests
         Assert.Null(settings.ServiceUri);
     }
 
+    [Fact]
+    public void ParseConnectionString_With_ServiceUriOnly()
+    {
+        var settings = new AzureBlobStorageContainerSettings();
+
+        ((IConnectionStringSettings)settings).ParseConnectionString("https://example.blob.core.windows.net/");
+
+        Assert.Equal("https://example.blob.core.windows.net/", settings.ServiceUri?.ToString());
+        Assert.Null(settings.ConnectionString);
+    }
+
     [Theory]
     [InlineData($"Endpoint=not-a-uri;ContainerName=my-container")]
     public void ParseConnectionString_With_NotAUri(string connectionString)
