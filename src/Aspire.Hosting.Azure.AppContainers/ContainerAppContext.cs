@@ -19,7 +19,7 @@ internal sealed class ContainerAppContext(IResource resource, ContainerAppEnviro
 {
     // Endpoint state after processing
     private (int? Port, bool Http2, bool External)? _httpIngress;
-    private readonly List<int> _additionalPorts = [];
+    private readonly List<(int TargetPort, int ExposedPort)> _additionalPorts = [];
 
     public override void BuildContainerApp(AzureResourceInfrastructure infra)
     {
@@ -300,12 +300,14 @@ internal sealed class ContainerAppContext(IResource resource, ContainerAppEnviro
                 throw new NotSupportedException("Container port is required for all endpoints");
             }
 
-            _additionalPorts.Add(g.Port.Value);
+            // Container Apps can expose a target port only once, so all endpoints of the group share the first port.
+            var exposedPort = g.ResolvedEndpoints[0].ExposedPort.Value ?? g.Port.Value;
+            _additionalPorts.Add((g.Port.Value, exposedPort));
 
             foreach (var resolved in g.ResolvedEndpoints)
             {
                 var endpoint = resolved.Endpoint;
-                _endpointMapping[endpoint.Name] = new(endpoint.UriScheme, NormalizedContainerAppName, resolved.ExposedPort.Value ?? g.Port.Value, g.Port.Value, false, g.External, endpoint.TlsEnabled);
+                _endpointMapping[endpoint.Name] = new(endpoint.UriScheme, NormalizedContainerAppName, exposedPort, g.Port.Value, false, g.External, endpoint.TlsEnabled);
             }
         }
     }
@@ -331,13 +333,19 @@ internal sealed class ContainerAppContext(IResource resource, ContainerAppEnviro
         else if (_additionalPorts.Count > 0)
         {
             // First port is the default
-            var port = _additionalPorts[0];
+            var (targetPort, exposedPort) = _additionalPorts[0];
 
             skipAdditionalPort++;
 
             caIngress.External = false;
-            caIngress.TargetPort = port;
+            caIngress.TargetPort = targetPort;
             caIngress.Transport = ContainerAppIngressTransportMethod.Tcp;
+
+            // The exposed port is the same as the target port by default
+            if (exposedPort != targetPort)
+            {
+                caIngress.ExposedPort = exposedPort;
+            }
         }
 
         // Add additional ports
@@ -345,13 +353,20 @@ internal sealed class ContainerAppContext(IResource resource, ContainerAppEnviro
         var additionalPorts = _additionalPorts.Skip(skipAdditionalPort);
         if (additionalPorts.Any())
         {
-            foreach (var port in additionalPorts)
+            foreach (var (targetPort, exposedPort) in additionalPorts)
             {
-                caIngress.AdditionalPortMappings.Add(new IngressPortMapping
+                var mapping = new IngressPortMapping
                 {
                     External = false,
-                    TargetPort = port
-                });
+                    TargetPort = targetPort
+                };
+
+                if (exposedPort != targetPort)
+                {
+                    mapping.ExposedPort = exposedPort;
+                }
+
+                caIngress.AdditionalPortMappings.Add(mapping);
             }
         }
 
