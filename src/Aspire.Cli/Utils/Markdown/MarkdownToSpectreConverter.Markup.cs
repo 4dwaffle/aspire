@@ -311,16 +311,17 @@ internal partial class MarkdownToSpectreConverter
 
     private void AppendHeadingToMarkup(StringBuilder builder, int level, ContainerInline? inline, string markdown)
     {
-        builder.Append(level switch
+        var startTag = level switch
         {
             1 => "[bold green]",
             2 => "[bold blue]",
             3 => "[bold yellow]",
             _ => "[bold]"
-        });
+        };
 
+        var contentStart = builder.Length;
         AppendInlinesToMarkup(builder, inline, markdown);
-        builder.Append("[/]");
+        WrapAppendedLines(builder, contentStart, startTag, "[/]");
     }
 
     private void AppendQuoteToMarkup(StringBuilder builder, QuoteBlock quote, string markdown)
@@ -425,9 +426,9 @@ internal partial class MarkdownToSpectreConverter
 
     private static void AppendCodeBlockToMarkup(StringBuilder builder, CodeBlock codeBlock)
     {
-        builder.Append("[grey]");
+        var contentStart = builder.Length;
         AppendCodeBlockText(builder, codeBlock, escapeMarkup: true);
-        builder.Append("[/]");
+        WrapAppendedLines(builder, contentStart, "[grey]", "[/]");
     }
 
     private string RenderTableCellToMarkup(MarkdigTableCell cell, string markdown)
@@ -516,26 +517,22 @@ internal partial class MarkdownToSpectreConverter
 
     private void AppendEmphasisToMarkup(StringBuilder builder, EmphasisInline emphasis, string markdown)
     {
-        var (startTag, endTag) = emphasis.DelimiterChar switch
+        var startTag = emphasis.DelimiterChar switch
         {
-            '~' => ("[strikethrough]", "[/]"),
-            '*' or '_' when emphasis.DelimiterCount >= 2 => ("[bold]", "[/]"),
-            '*' or '_' => ("[italic]", "[/]"),
-            _ => (string.Empty, string.Empty)
+            '~' => "[strikethrough]",
+            '*' or '_' when emphasis.DelimiterCount >= 2 => "[bold]",
+            '*' or '_' => "[italic]",
+            _ => null
         };
+
+        var contentStart = builder.Length;
+        AppendInlinesToMarkup(builder, emphasis, markdown);
 
         // Unmapped emphasis extras currently degrade to plain child text. This is the place
         // to add CLI styling later if we want explicit support for more Markdig extensions.
-        if (startTag.Length > 0)
+        if (startTag is not null)
         {
-            builder.Append(startTag);
-        }
-
-        AppendInlinesToMarkup(builder, emphasis, markdown);
-
-        if (endTag.Length > 0)
-        {
-            builder.Append(endTag);
+            WrapAppendedLines(builder, contentStart, startTag, "[/]");
         }
     }
 
@@ -571,10 +568,6 @@ internal partial class MarkdownToSpectreConverter
             return;
         }
 
-        builder.Append("[cyan][link=");
-        AppendEscapedMarkup(builder, link.Url.AsSpan());
-        builder.Append(']');
-
         var linkContentStart = builder.Length;
         AppendInlinesToMarkup(builder, link, markdown);
         TrimAppendedWhitespace(builder, linkContentStart);
@@ -583,7 +576,7 @@ internal partial class MarkdownToSpectreConverter
             AppendEscapedMarkup(builder, link.Url.AsSpan());
         }
 
-        builder.Append("[/][/]");
+        WrapAppendedLines(builder, linkContentStart, $"[cyan][link={link.Url.EscapeMarkup()}]", "[/][/]");
     }
 
     private void AppendImageToMarkup(StringBuilder builder, LinkInline image, string markdown)

@@ -95,6 +95,7 @@ internal partial class MarkdownToSpectreConverter
         }
     }
 
+    // Close the tags on each line, because callers can split the markup into lines and render them one by one.
     private static void WrapAppendedLines(StringBuilder builder, int contentStart, string linePrefix, string lineSuffix)
     {
         if (contentStart >= builder.Length)

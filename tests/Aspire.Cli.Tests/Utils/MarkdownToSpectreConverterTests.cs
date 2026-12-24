@@ -639,7 +639,7 @@ Visit [cyan][link=https://example.com]our site[/][/] for more details.";
 
     [Theory]
     [InlineData("```\ncode block\n```", "[grey]code block[/]")]
-    [InlineData("```\nmulti\nline\ncode\n```", "[grey]multi\nline\ncode[/]")]
+    [InlineData("```\nmulti\nline\ncode\n```", "[grey]multi[/]\n[grey]line[/]\n[grey]code[/]")]
     [InlineData("Text before ```code``` after", "Text before [grey][bold]code[/][/] after")]
     public void ConvertToSpectre_WithCodeBlocks_ConvertsCorrectly(string markdown, string expected)
     {
@@ -648,6 +648,22 @@ Visit [cyan][link=https://example.com]our site[/][/] for more details.";
 
         // Assert
         Assert.Equal(expected, result);
+    }
+
+    [Theory]
+    [InlineData("```\nfirst\n\nsecond\n```", "[grey]first[/]\n[grey][/]\n[grey]second[/]")]
+    [InlineData("**first\nsecond**", "[bold]first[/]\n[bold]second[/]")]
+    [InlineData("**first _a\nb_ second**", "[bold]first [italic]a[/][/]\n[bold][italic]b[/] second[/]")]
+    [InlineData("[first\nsecond](https://aspire.dev)", "[cyan][link=https://aspire.dev]first[/][/]\n[cyan][link=https://aspire.dev]second[/][/]")]
+    [InlineData("first\nsecond\n===", "[bold green]first[/]\n[bold green]second[/]")]
+    public void ConvertToSpectre_WithMultipleLines_ClosesTagsOnEachLine(string markdown, string expected)
+    {
+        var result = MarkdownToSpectreConverter.ConvertToSpectre(markdown);
+
+        Assert.Equal(expected, result);
+
+        // The activity logger renders each line on its own, which throws when a tag spans lines.
+        Assert.All(result.Split('\n'), line => _ = new Markup(line));
     }
 
     [Theory]
@@ -745,7 +761,7 @@ Some ~~strikethrough~~ text with ```inline code block```.
     [InlineData("```bash\nexport APP_NAME=\"your-app-name\"\n```", "[grey]export APP_NAME=\"your-app-name\"[/]")]
     [InlineData("```javascript\nconsole.log('hello');\n```", "[grey]console.log('hello');[/]")]
     [InlineData("```\nno language specified\n```", "[grey]no language specified[/]")]
-    [InlineData("```python\nprint('test')\nprint('multiline')\n```", "[grey]print('test')\nprint('multiline')[/]")]
+    [InlineData("```python\nprint('test')\nprint('multiline')\n```", "[grey]print('test')[/]\n[grey]print('multiline')[/]")]
     public void ConvertToSpectre_WithCodeBlocksWithLanguages_RemovesLanguageNames(string markdown, string expected)
     {
         // Act
@@ -780,8 +796,8 @@ npm install
 [italic grey]> [/]
 [italic grey]> Please follow these steps:[/]
 
-[grey]cd /path/to/project
-npm install[/]
+[grey]cd /path/to/project[/]
+[grey]npm install[/]
 
 [italic grey]> That's all![/]".Replace("\r\n", "\n").Replace("\r", "\n");
         Assert.Equal(expected, result);
