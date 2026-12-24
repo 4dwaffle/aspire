@@ -57,6 +57,29 @@ public class DockerfileBuilderEdgeCasesTests
         Assert.Equal(2, stage.Statements.Count);
     }
 
+    [Theory]
+    [InlineData("value", "value")]
+    [InlineData("two words", "\"two words\"")]
+    [InlineData("$HOME bin", "\"$HOME bin\"")]
+    [InlineData("\"already quoted\"", "\"already quoted\"")]
+    [InlineData(@"already\ escaped", @"already\ escaped")]
+    public async Task EnvAndArgStatements_QuoteValuesWithSpaces(string value, string expected)
+    {
+        var builder = new DockerfileBuilder();
+        builder.From("alpine")
+            .Arg("NAME", value)
+            .Env("NAME", value);
+        using var stream = new MemoryStream();
+        using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        writer.NewLine = "\n";
+
+        await builder.WriteAsync(writer);
+        await writer.FlushAsync();
+
+        var content = Encoding.UTF8.GetString(stream.ToArray());
+        Assert.Equal($"FROM alpine\nARG NAME={expected}\nENV NAME={expected}\n", content);
+    }
+
     [Fact]
     public async Task EnvStatement_WithEmptyStringValue_WritesCorrectly()
     {

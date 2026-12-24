@@ -108,6 +108,20 @@ internal class DockerfileCopyFromStatement : DockerfileStatement
     }
 }
 
+internal static class DockerfileValue
+{
+    /// <summary>
+    /// Quotes a value with spaces, which would otherwise end the value.
+    /// </summary>
+    public static string Quote(string value)
+    {
+        // Leave values that the caller has already quoted or escaped as they are.
+        var needsQuotes = value.Any(char.IsWhiteSpace) && value.IndexOfAny(['"', '\'', '\\']) < 0;
+
+        return needsQuotes ? $"\"{value}\"" : value;
+    }
+}
+
 /// <summary>
 /// Represents an ENV statement in a Dockerfile.
 /// </summary>
@@ -124,7 +138,7 @@ internal class DockerfileEnvStatement : DockerfileStatement
 
     public override async Task WriteStatementAsync(StreamWriter writer, CancellationToken cancellationToken = default)
     {
-        await writer.WriteLineAsync($"ENV {_name}={_value}").ConfigureAwait(false);
+        await writer.WriteLineAsync($"ENV {_name}={DockerfileValue.Quote(_value)}").ConfigureAwait(false);
     }
 }
 
@@ -210,7 +224,7 @@ internal class DockerfileArgStatement : DockerfileStatement
     public override async Task WriteStatementAsync(StreamWriter writer, CancellationToken cancellationToken = default)
     {
         var statement = _defaultValue is not null 
-            ? $"ARG {_name}={_defaultValue}" 
+            ? $"ARG {_name}={DockerfileValue.Quote(_defaultValue)}"
             : $"ARG {_name}";
         
         await writer.WriteLineAsync(statement).ConfigureAwait(false);
