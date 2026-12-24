@@ -305,6 +305,29 @@ public class AddMySqlTests(ITestOutputHelper outputHelper)
     }
 
     [Fact]
+    public async Task WithPhpMyAdminEscapesPasswordInServerConfigFile()
+    {
+        var builder = DistributedApplication.CreateBuilder();
+
+        using var workspace = TemporaryWorkspace.Create(outputHelper);
+        builder.Configuration["Aspire:Store:Path"] = workspace.Path;
+
+        var password = builder.AddParameter("password", @"it's\");
+        builder.AddMySql("mysql1", password).WithPhpMyAdmin();
+        builder.AddMySql("mysql2", password).WithPhpMyAdmin();
+
+        using var app = builder.Build();
+
+        var myAdmin = builder.Resources.Single(r => r.Name.Equals("phpmyadmin"));
+        await builder.Eventing.PublishAsync<BeforeResourceStartedEvent>(new(myAdmin, app.Services));
+
+        var mount = Assert.Single(myAdmin.Annotations.OfType<ContainerMountAnnotation>());
+        var passwordLines = File.ReadLines(mount.Source!).Where(line => line.Contains("['password']")).ToArray();
+        Assert.Equal(2, passwordLines.Length);
+        Assert.All(passwordLines, line => Assert.Equal(@"$cfg['Servers'][$i]['password'] = 'it\'s\\';", line));
+    }
+
+    [Fact]
     public async Task WithPhpMyAdminServerConfigFileIsMountedOnceAcrossRestarts()
     {
         var builder = DistributedApplication.CreateBuilder();

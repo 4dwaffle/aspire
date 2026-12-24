@@ -492,6 +492,8 @@ public static class MySqlBuilderExtensions
         {
             var endpoint = mySqlInstance.PrimaryEndpoint;
             var pwd = await mySqlInstance.PasswordParameter.GetValueAsync(context, cancellationToken).ConfigureAwait(false);
+            // Backslashes and single quotes end or change a single-quoted PHP string.
+            pwd = pwd?.Replace(@"\", @"\\").Replace("'", @"\'");
 
             writer.WriteLine("$i++;");
             // PhpMyAdmin assumes MySql is being accessed over a default Aspire container network and hardcodes the resource address
