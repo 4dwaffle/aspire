@@ -314,4 +314,47 @@ public class AzureBicepResourceTests(ITestOutputHelper outputHelper)
         Assert.True(File.Exists(templateFile.Path), $"The template file should exist at {templateFile.Path}");
         Assert.Equal(bicepContent, File.ReadAllText(templateFile.Path));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetBicepTemplateFile_DeletesTemporaryDirectoryOnDispose(bool generatedTemplate)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var resource = generatedTemplate
+            ? builder.AddAzureStorage("storage").Resource
+            : new AzureBicepResource("storage", templateString: "param location string");
+
+        var templateFile = resource.GetBicepTemplateFile();
+
+        var directory = Path.GetDirectoryName(templateFile.Path)!;
+        Assert.Equal([templateFile.Path], Directory.GetFileSystemEntries(directory));
+
+        templateFile.Dispose();
+
+        Assert.False(Directory.Exists(directory));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GetBicepTemplateFile_KeepsTemporaryFileWhenRequested(bool generatedTemplate)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+        var resource = generatedTemplate
+            ? builder.AddAzureStorage("storage").Resource
+            : new AzureBicepResource("storage", templateString: "param location string");
+
+        var templateFile = resource.GetBicepTemplateFile(deleteTemporaryFileOnDispose: false);
+        try
+        {
+            templateFile.Dispose();
+
+            Assert.True(File.Exists(templateFile.Path));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(templateFile.Path)!, recursive: true);
+        }
+    }
 }
