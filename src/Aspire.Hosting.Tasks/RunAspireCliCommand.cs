@@ -116,7 +116,7 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
         if (!process.WaitForExit(TimeoutMilliseconds))
         {
             TimedOut = true;
-            var terminated = TestTerminateProcess?.Invoke(process) ?? TerminateProcess(process);
+            var terminated = TerminateProcess(process);
             if (process.WaitForExit(ProcessTerminationTimeoutMilliseconds))
             {
                 var outputCompleted = WaitForProcessOutput(standardOutputTask, standardErrorTask);
@@ -173,10 +173,15 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
     private bool TerminateProcess(Process process)
     {
 #if NETFRAMEWORK
-        return TerminateProcessTree(process);
+        return TestTerminateProcess?.Invoke(process) ?? TerminateProcessTree(process);
 #else
         try
         {
+            if (TestTerminateProcess is not null)
+            {
+                return TestTerminateProcess(process);
+            }
+
             process.Kill(entireProcessTree: true);
             return true;
         }
@@ -185,7 +190,8 @@ public sealed class RunAspireCliCommand : Microsoft.Build.Utilities.Task
             // The process exited between the timeout and termination attempt.
             return true;
         }
-        catch (Win32Exception ex)
+        // Kill throws AggregateException when it can't terminate a child process.
+        catch (Exception ex) when (ex is Win32Exception or AggregateException)
         {
             FailureMessage = $"The timed-out command '{FileName}' could not be terminated: {ex.Message}";
             return false;
