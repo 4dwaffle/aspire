@@ -11,6 +11,7 @@ using Aspire.Tests;
 using Microsoft.AspNetCore.InternalTesting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -1437,6 +1438,72 @@ public class AuxiliaryBackchannelRpcTargetTests(ITestOutputHelper outputHelper)
             result.ErrorMessage);
 
         await app.StopAsync().DefaultTimeout();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaitForResourceAsync_ChecksHealthAgainAfterResourceReadyEvent(bool stops)
+    {
+        using var builder = TestDistributedApplicationBuilder.Create(outputHelper);
+
+        var custom = builder.AddResource(new CustomResource("api"));
+
+        using var app = builder.Build();
+        await app.StartAsync().DefaultTimeout();
+
+        var readyCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var notificationService = app.Services.GetRequiredService<ResourceNotificationService>();
+        await notificationService.PublishUpdateAsync(custom.Resource, s => s with
+        {
+            State = KnownResourceStates.Running,
+            ResourceReadyEvent = new EventSnapshot(readyCompletion.Task)
+        }).DefaultTimeout();
+
+        var target = new AuxiliaryBackchannelRpcTarget(
+            NullLogger<AuxiliaryBackchannelRpcTarget>.Instance,
+            app.Services.GetRequiredService<IConfiguration>(),
+            app.Services.GetRequiredService<ProfilingTelemetry>(),
+            app.Services);
+
+        // The resource is healthy here, so the wait is now blocked on the ready event.
+        var waitTask = target.WaitForResourceAsync(new WaitForResourceRequest
+        {
+            ResourceName = custom.Resource.Name,
+            Status = "healthy",
+            TimeoutSeconds = 60
+        });
+
+        await PublishHealthAsync(HealthStatus.Unhealthy);
+        readyCompletion.SetResult();
+
+        if (stops)
+        {
+            await notificationService.PublishUpdateAsync(custom.Resource, s => s with
+            {
+                State = KnownResourceStates.Exited,
+                ExitCode = 1
+            }).DefaultTimeout();
+        }
+        else
+        {
+            await PublishHealthAsync(HealthStatus.Healthy);
+        }
+
+        var result = await waitTask.DefaultTimeout();
+
+        Assert.Equal(!stops, result.Success);
+        Assert.Equal(stops ? KnownResourceStates.Exited : KnownResourceStates.Running, result.State);
+        Assert.Equal(stops ? null : nameof(HealthStatus.Healthy), result.HealthStatus);
+        Assert.Equal(stops ? 1 : null, result.ExitCode);
+
+        await app.StopAsync().DefaultTimeout();
+
+        Task PublishHealthAsync(HealthStatus status) =>
+            notificationService.PublishUpdateAsync(custom.Resource, s => s with
+            {
+                HealthReports = [new HealthReportSnapshot("check", status, null, null)]
+            }).DefaultTimeout();
     }
 
     [Fact]
