@@ -14,6 +14,11 @@ param(
     [ValidateRange(1, [int]::MaxValue)]
     [int]$ResourceReadyTimeoutSeconds = 120,
 
+    [Parameter(HelpMessage = "Starter templates to validate. Defaults to all of them.")]
+    [ValidateNotNullOrEmpty()]
+    [ValidateSet('aspire-ts-starter', 'aspire-starter', 'aspire-go-starter')]
+    [string[]]$StarterTemplates = @('aspire-ts-starter', 'aspire-starter', 'aspire-go-starter'),
+
     [Parameter(HelpMessage = "Directory used to store starter validation projects and diagnostics")]
     [string]$ValidationRoot = ""
 )
@@ -392,7 +397,7 @@ $templates = @(
         # readiness on Linux; the other runners exercise the supported cache-free starter.
         ExpectedResources = $(if ($IsLinux) { @('app', 'frontend', 'cache') } else { @('app', 'frontend') })
     }
-)
+) | Where-Object { $StarterTemplates -contains $_.TemplateId }
 
 $failures = [System.Collections.Generic.List[string]]::new()
 

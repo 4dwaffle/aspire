@@ -9,6 +9,141 @@ namespace Infrastructure.Tests;
 
 public sealed class CliStarterValidationTests(ITestOutputHelper output)
 {
+    private const string WrapperScript = """
+        $ErrorActionPreference = 'Stop'
+        Set-Variable -Name IsLinux -Value ($env:TEST_LINUX -eq 'true') -Force
+
+        function Write-Invocation($Command, $Arguments, $Directory = (Get-Location).Path)
+        {
+            @{
+                template = Split-Path (Split-Path $Directory) -Leaf
+                command = $Command
+                arguments = @($Arguments)
+            } | ConvertTo-Json -Compress | Add-Content $env:TEST_EVENTS
+        }
+
+        function aspire
+        {
+            if ($args[0] -eq 'new')
+            {
+                $projectRoot = $args[[Array]::IndexOf($args, '--output') + 1]
+                foreach ($relativePath in @('node_modules', 'frontend/node_modules'))
+                {
+                    $dependencies = Join-Path $projectRoot $relativePath
+                    New-Item -ItemType Directory -Path $dependencies -Force | Out-Null
+                    Set-Content (Join-Path $dependencies 'preserved.txt') 'installed dependency'
+                }
+            }
+            else
+            {
+                Write-Invocation $args[0] @($args | Select-Object -Skip 1)
+                if ($args[0] -eq 'logs')
+                {
+                    'installer diagnostic'
+                }
+            }
+        }
+
+        # Replace only external process execution; run the complete production script,
+        # including its resource checks, failure aggregation, and finally cleanup.
+        function Start-Process
+        {
+            param($FilePath, $ArgumentList, $WorkingDirectory,
+                $RedirectStandardOutput, $RedirectStandardError, [switch]$Wait, [switch]$PassThru)
+
+            if ($FilePath -ne 'aspire')
+            {
+                throw "Unexpected executable: $FilePath"
+            }
+
+            Write-Invocation $ArgumentList[0] @($ArgumentList | Select-Object -Skip 1) $WorkingDirectory
+            if ($ArgumentList[0] -in @('run', 'start'))
+            {
+                $global:TestPhase = $ArgumentList[0]
+            }
+            $exitCode = 0
+            if ($env:TEST_FAIL_PHASE -eq $global:TestPhase -and
+                $WorkingDirectory -like '*AspireCliGoStarterSmoke' -and
+                $ArgumentList[0] -eq 'wait' -and $ArgumentList[1] -eq 'frontend')
+            {
+                $exitCode = 1
+            }
+
+            $stdout = if ($ArgumentList[0] -in @('run', 'start'))
+            {
+                @{ appHostPid = 123; appHostPath = $WorkingDirectory; logFile = 'apphost.log' } |
+                    ConvertTo-Json -Compress
+            }
+            elseif ($ArgumentList[0] -eq 'describe')
+            {
+                '{"resources":[{"urls":[{"url":"http://localhost:12345"}]}]}'
+            }
+            else
+            {
+                "Resource command exited with code $exitCode"
+            }
+            Set-Content $RedirectStandardOutput $stdout
+            Set-Content $RedirectStandardError ''
+            $process = [pscustomobject]@{ Id = 123; ExitCode = $exitCode }
+            $process | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Timeout) return $true }
+            return $process
+        }
+
+        $global:TestHttpAttempts = 0
+        function Invoke-WebRequest
+        {
+            param($Uri, $TimeoutSec, [switch]$SkipHttpErrorCheck)
+            Write-Invocation 'http' @($Uri)
+            $global:TestHttpAttempts++
+            if ($env:TEST_FAIL_PHASE -eq 'http' -or
+                ($env:TEST_FAIL_PHASE -eq 'http-start' -and $global:TestPhase -eq 'start') -or
+                ($env:TEST_FAIL_PHASE -eq 'http-retry' -and $global:TestHttpAttempts -eq 1))
+            {
+                throw 'connection refused'
+            }
+            if ($env:TEST_FAIL_PHASE -eq 'http-status')
+            {
+                return [pscustomobject]@{ StatusCode = 503 }
+            }
+            return [pscustomobject]@{ StatusCode = 200 }
+        }
+
+        $starterTemplates = $env:TEST_TEMPLATES ? @{ StarterTemplates = $env:TEST_TEMPLATES -split ',' } : @{}
+        & $env:TEST_SCRIPT -PRNumber 1 -MaxStartupSeconds 1 `
+            -ResourceReadyTimeoutSeconds 3 -ValidationRoot $env:TEST_ROOT @starterTemplates
+        """;
+
+    // The workflow passes one of these lists to each parallel job.
+    [Theory]
+    [InlineData("aspire-ts-starter")]
+    [InlineData("aspire-starter,aspire-go-starter")]
+    [RequiresTools(["pwsh"])]
+    public async Task ValidatesOnlyTheRequestedTemplates(string templates)
+    {
+        using var workspace = TemporaryWorkspace.Create(output);
+        var wrapperPath = Path.Combine(workspace.Path, "validate.ps1");
+        var eventsPath = Path.Combine(workspace.Path, "events.jsonl");
+        await File.WriteAllTextAsync(wrapperPath, WrapperScript);
+
+        using var command = new PowerShellCommand(wrapperPath, output)
+            .WithTimeout(TimeSpan.FromMinutes(2))
+            .WithEnvironmentVariable("TEST_SCRIPT", Path.Combine(RepoRoot.Path, "eng", "scripts", "cli-starter-validation.ps1"))
+            .WithEnvironmentVariable("TEST_ROOT", Path.Combine(workspace.Path, "validation"))
+            .WithEnvironmentVariable("TEST_EVENTS", eventsPath)
+            .WithEnvironmentVariable("TEST_LINUX", "false")
+            .WithEnvironmentVariable("TEST_FAIL_PHASE", "none")
+            .WithEnvironmentVariable("TEST_TEMPLATES", templates);
+
+        var result = await command.ExecuteAsync();
+        result.EnsureSuccessful();
+
+        var startedTemplates = File.ReadAllLines(eventsPath)
+            .Select(line => JsonSerializer.Deserialize<JsonElement>(line))
+            .Where(item => item.GetProperty("command").GetString() == "start")
+            .Select(item => item.GetProperty("template").GetString());
+        Assert.Equal(templates.Split(','), startedTemplates);
+    }
+
     [Theory]
     [InlineData(false, "none")]
     [InlineData(true, "none")]
@@ -27,108 +162,7 @@ public sealed class CliStarterValidationTests(ITestOutputHelper output)
         var wrapperPath = Path.Combine(workspace.Path, "validate.ps1");
         var validationRoot = Path.Combine(workspace.Path, "validation");
         var eventsPath = Path.Combine(workspace.Path, "events.jsonl");
-        await File.WriteAllTextAsync(wrapperPath, """
-            $ErrorActionPreference = 'Stop'
-            Set-Variable -Name IsLinux -Value ($env:TEST_LINUX -eq 'true') -Force
-
-            function Write-Invocation($Command, $Arguments, $Directory = (Get-Location).Path)
-            {
-                @{
-                    template = Split-Path (Split-Path $Directory) -Leaf
-                    command = $Command
-                    arguments = @($Arguments)
-                } | ConvertTo-Json -Compress | Add-Content $env:TEST_EVENTS
-            }
-
-            function aspire
-            {
-                if ($args[0] -eq 'new')
-                {
-                    $projectRoot = $args[[Array]::IndexOf($args, '--output') + 1]
-                    foreach ($relativePath in @('node_modules', 'frontend/node_modules'))
-                    {
-                        $dependencies = Join-Path $projectRoot $relativePath
-                        New-Item -ItemType Directory -Path $dependencies -Force | Out-Null
-                        Set-Content (Join-Path $dependencies 'preserved.txt') 'installed dependency'
-                    }
-                }
-                else
-                {
-                    Write-Invocation $args[0] @($args | Select-Object -Skip 1)
-                    if ($args[0] -eq 'logs')
-                    {
-                        'installer diagnostic'
-                    }
-                }
-            }
-
-            # Replace only external process execution; run the complete production script,
-            # including its resource checks, failure aggregation, and finally cleanup.
-            function Start-Process
-            {
-                param($FilePath, $ArgumentList, $WorkingDirectory,
-                    $RedirectStandardOutput, $RedirectStandardError, [switch]$Wait, [switch]$PassThru)
-
-                if ($FilePath -ne 'aspire')
-                {
-                    throw "Unexpected executable: $FilePath"
-                }
-
-                Write-Invocation $ArgumentList[0] @($ArgumentList | Select-Object -Skip 1) $WorkingDirectory
-                if ($ArgumentList[0] -in @('run', 'start'))
-                {
-                    $global:TestPhase = $ArgumentList[0]
-                }
-                $exitCode = 0
-                if ($env:TEST_FAIL_PHASE -eq $global:TestPhase -and
-                    $WorkingDirectory -like '*AspireCliGoStarterSmoke' -and
-                    $ArgumentList[0] -eq 'wait' -and $ArgumentList[1] -eq 'frontend')
-                {
-                    $exitCode = 1
-                }
-
-                $stdout = if ($ArgumentList[0] -in @('run', 'start'))
-                {
-                    @{ appHostPid = 123; appHostPath = $WorkingDirectory; logFile = 'apphost.log' } |
-                        ConvertTo-Json -Compress
-                }
-                elseif ($ArgumentList[0] -eq 'describe')
-                {
-                    '{"resources":[{"urls":[{"url":"http://localhost:12345"}]}]}'
-                }
-                else
-                {
-                    "Resource command exited with code $exitCode"
-                }
-                Set-Content $RedirectStandardOutput $stdout
-                Set-Content $RedirectStandardError ''
-                $process = [pscustomobject]@{ Id = 123; ExitCode = $exitCode }
-                $process | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($Timeout) return $true }
-                return $process
-            }
-
-            $global:TestHttpAttempts = 0
-            function Invoke-WebRequest
-            {
-                param($Uri, $TimeoutSec, [switch]$SkipHttpErrorCheck)
-                Write-Invocation 'http' @($Uri)
-                $global:TestHttpAttempts++
-                if ($env:TEST_FAIL_PHASE -eq 'http' -or
-                    ($env:TEST_FAIL_PHASE -eq 'http-start' -and $global:TestPhase -eq 'start') -or
-                    ($env:TEST_FAIL_PHASE -eq 'http-retry' -and $global:TestHttpAttempts -eq 1))
-                {
-                    throw 'connection refused'
-                }
-                if ($env:TEST_FAIL_PHASE -eq 'http-status')
-                {
-                    return [pscustomobject]@{ StatusCode = 503 }
-                }
-                return [pscustomobject]@{ StatusCode = 200 }
-            }
-
-            & $env:TEST_SCRIPT -PRNumber 1 -MaxStartupSeconds 1 `
-                -ResourceReadyTimeoutSeconds 3 -ValidationRoot $env:TEST_ROOT
-            """);
+        await File.WriteAllTextAsync(wrapperPath, WrapperScript);
 
         using var command = new PowerShellCommand(wrapperPath, output)
             .WithTimeout(TimeSpan.FromMinutes(2))
