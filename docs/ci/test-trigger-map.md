@@ -94,7 +94,7 @@ still select their normal validation.
 | `job:typescript-sdk` | `tests.yml` → [`typescript-sdk-tests.yml`](../../.github/workflows/typescript-sdk-tests.yml) |
 | `job:typescript-api-compat` | `tests.yml` → [`typescript-api-compat.yml`](../../.github/workflows/typescript-api-compat.yml) |
 | `job:extension-unit` | `tests.yml` `extension_tests_win` + `extension_bootstrap_linux` |
-| `job:extension-e2e` | `tests.yml` → [`extension-e2e-tests.yml`](../../.github/workflows/extension-e2e-tests.yml) |
+| `job:extension-e2e` | `tests.yml` → [`extension-e2e-package.yml`](../../.github/workflows/extension-e2e-package.yml) and [`extension-e2e-tests.yml`](../../.github/workflows/extension-e2e-tests.yml) |
 | `job:winget-installer` | `tests.yml` `prepare_winget_installer_artifacts` |
 | `job:homebrew-installer` | `tests.yml` `prepare_homebrew_installer_artifacts` |
 | `job:nix-package` | `tests.yml` `nix_package` |
