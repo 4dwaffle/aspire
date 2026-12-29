@@ -4,6 +4,7 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
+import { load } from 'js-yaml';
 import { runInNewContext } from 'vm';
 import * as ts from 'typescript';
 import * as vm from 'vm';
@@ -595,7 +596,7 @@ suite('E2E launch profile', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const packageJson = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
         const lockfile = fs.readFileSync(path.join(extensionRoot, 'yarn.lock'), 'utf8');
-        const workflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'extension-e2e-tests.yml'), 'utf8');
+        const workflows = ['extension-e2e-package.yml', 'extension-e2e-tests.yml'].map(name => fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', name), 'utf8'));
         const internalFeed = 'https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/';
 
         assert.strictEqual(packageJson.devDependencies['vscode-extension-tester'], '8.23.0');
@@ -603,12 +604,14 @@ suite('E2E launch profile', () => {
         assert.ok(lockfile.includes('vscode-extension-tester@8.23.0'));
         assert.ok(lockfile.includes('undici@7.29.0'));
         assert.ok(lockfile.split(/\r?\n/).filter(l => /^\s*resolved\s+"/.test(l)).every(l => l.includes(internalFeed)));
-        assert.ok(workflow.includes('NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/'));
         assert.ok(fs.existsSync(path.join(extensionRoot, 'scripts', 'validate-lockfile-registry.cjs')));
-        assert.ok(workflow.includes('run: node scripts/validate-lockfile-registry.cjs'));
-        assert.ok(workflow.includes('corepack yarn install --frozen-lockfile --non-interactive'));
-        assert.ok(!workflow.includes('ASPIRE_EXTENSION_E2E_EXTESTER_NPM_REGISTRY'));
-        assert.ok(!workflow.includes('registry=https://'));
+        for (const workflow of workflows) {
+            assert.ok(workflow.includes('NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/'));
+            assert.ok(workflow.includes('run: node scripts/validate-lockfile-registry.cjs'));
+            assert.ok(workflow.includes('corepack yarn install --frozen-lockfile --non-interactive'));
+            assert.ok(!workflow.includes('ASPIRE_EXTENSION_E2E_EXTESTER_NPM_REGISTRY'));
+            assert.ok(!workflow.includes('registry=https://'));
+        }
     });
 
     test('defaults to the newest VS Code with the legacy macOS executable path while the internal feed lacks newer ExTester', () => {
@@ -647,11 +650,10 @@ suite('E2E launch profile', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');
         const runner = fs.readFileSync(path.join(extensionRoot, 'scripts', 'run-e2e.js'), 'utf8');
         const workflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'extension-e2e-tests.yml'), 'utf8');
+        const packageWorkflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'extension-e2e-package.yml'), 'utf8');
+        const testsWorkflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'tests.yml'), 'utf8');
         const unitWorkflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'extension-unit-tests.yml'), 'utf8');
-        const prerequisiteStart = workflow.indexOf('verify_prerequisites:');
-        const matrixStart = workflow.indexOf('extension_e2e:');
-        assert.ok(prerequisiteStart >= 0 && matrixStart > prerequisiteStart);
-        const prerequisiteJob = workflow.slice(prerequisiteStart, matrixStart);
+        const testsJobs = (load(testsWorkflow) as { jobs: Record<string, { needs: string[]; if: string; uses?: string }> }).jobs;
 
         assert.ok(runner.includes('--verify-extester-feed'));
         assert.ok(runner.includes('Verifying vscode-extension-tester@'));
@@ -659,17 +661,25 @@ suite('E2E launch profile', () => {
         assert.ok(runner.includes('if (!verifyExtesterFeedOnly)'));
         assert.ok(runner.includes('const matchedTestSpecs = verifyExtesterFeedOnly ? [] : findSpecMatches(testSpec);'));
         assert.ok(!runner.includes('ASPIRE_EXTENSION_E2E_EXTESTER_VERSION'));
-        assert.ok(workflow.includes('Verify locked ExTester'));
-        assert.ok(workflow.includes('run: node scripts/run-e2e.js --verify-extester-feed'));
-        assert.ok(prerequisiteJob.includes('- name: Package VSIX'));
-        const createOutputDirectory = prerequisiteJob.indexOf('mkdir -p out');
-        const packageVsix = prerequisiteJob.indexOf('corepack yarn run vsce package --pre-release -o out/aspire-extension.vsix');
+        assert.ok(packageWorkflow.includes('Verify locked ExTester'));
+        assert.ok(packageWorkflow.includes('run: node scripts/run-e2e.js --verify-extester-feed'));
+        assert.ok(packageWorkflow.includes('- name: Package VSIX'));
+        const createOutputDirectory = packageWorkflow.indexOf('mkdir -p out');
+        const packageVsix = packageWorkflow.indexOf('corepack yarn run vsce package --pre-release -o out/aspire-extension.vsix');
         assert.ok(createOutputDirectory >= 0 && packageVsix > createOutputDirectory);
-        assert.ok(prerequisiteJob.includes('- name: Upload VSIX'));
-        assert.ok(prerequisiteJob.includes('if-no-files-found: error'));
-        assert.ok(!prerequisiteJob.includes('- name: Download VSIX'));
+        assert.ok(packageWorkflow.includes('- name: Upload VSIX'));
+        assert.ok(packageWorkflow.includes('if-no-files-found: error'));
+        assert.ok(!packageWorkflow.includes('- name: Download VSIX'));
+        assert.ok(workflow.includes('- name: Download VSIX'));
+        assert.ok(!workflow.includes('- name: Package VSIX'));
         assert.ok(!unitWorkflow.includes('- name: Package VSIX'));
-        assert.ok(workflow.includes('needs: verify_prerequisites'));
+        // Packaging runs next to the CLI archive builds, not after them, and the matrix waits for it.
+        assert.deepStrictEqual(testsJobs.extension_e2e_package.needs, ['setup_for_tests']);
+        assert.ok(testsJobs.extension_e2e_package.uses?.endsWith('/extension-e2e-package.yml'));
+        assert.ok(testsJobs.extension_e2e_package.if.includes("needs.setup_for_tests.outputs.run_extension_e2e == 'true'"));
+        assert.ok(testsJobs.extension_e2e_tests.needs.includes('extension_e2e_package'));
+        // The matrix condition uses !cancelled(), so 'needs' alone would let it start after packaging failed.
+        assert.ok(testsJobs.extension_e2e_tests.if.includes("needs.extension_e2e_package.result == 'success'"));
         assert.ok(!workflow.includes('extester_feed_unavailable:'));
         assert.ok(!workflow.includes('VS Code extension E2E matrix skipped'));
     });
@@ -1862,24 +1872,27 @@ cleanupTemporaryRunRoot();`, {
         assert.ok(runner.includes('stoppedGracefully && fs.existsSync(recording.outputPath)'));
     });
 
-    test('seeds Corepack from the internal npm feed before E2E workflow uses Yarn', () => {
-        const extensionRoot = path.resolve(__dirname, '..', '..');
-        const workflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'extension-e2e-tests.yml'), 'utf8');
-        const bashCorepackInstallIndex = workflow.indexOf('npm install --global --force --registry "$NPM_REGISTRY" "corepack@$CorepackVersion"');
-        const pwshCorepackInstallIndex = workflow.indexOf('npm install --global --force --registry "$env:NPM_REGISTRY" "corepack@$CorepackVersion"');
-        const yarnSeedIndex = workflow.indexOf('node ./scripts/prepareCorepackYarn.mjs');
-        const yarnInstallIndex = workflow.indexOf('corepack yarn install --frozen-lockfile --non-interactive');
-        const yarnCompileIndex = workflow.indexOf('corepack yarn compile');
+    for (const [workflowName, registryVariable, firstYarnUse] of [
+        ['extension-e2e-package.yml', '$NPM_REGISTRY', 'corepack yarn run vsce package'],
+        ['extension-e2e-tests.yml', '$env:NPM_REGISTRY', 'corepack yarn compile'],
+    ]) {
+        test(`seeds Corepack from the internal npm feed before ${workflowName} uses Yarn`, () => {
+            const extensionRoot = path.resolve(__dirname, '..', '..');
+            const workflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', workflowName), 'utf8');
+            const corepackInstallIndex = workflow.indexOf(`npm install --global --force --registry "${registryVariable}" "corepack@$CorepackVersion"`);
+            const yarnSeedIndex = workflow.indexOf('node ./scripts/prepareCorepackYarn.mjs');
+            const yarnInstallIndex = workflow.indexOf('corepack yarn install --frozen-lockfile --non-interactive');
+            const yarnUseIndex = workflow.indexOf(firstYarnUse);
 
-        assert.ok(workflow.includes('NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/'));
-        assert.ok(workflow.includes('COREPACK_ENABLE_DOWNLOAD_PROMPT: 0'));
-        assert.ok(bashCorepackInstallIndex >= 0);
-        assert.ok(pwshCorepackInstallIndex >= 0);
-        assert.ok(yarnSeedIndex > bashCorepackInstallIndex);
-        assert.ok(yarnInstallIndex > yarnSeedIndex);
-        assert.ok(yarnCompileIndex > yarnSeedIndex);
-        assert.ok(!workflow.includes('cache: yarn'));
-    });
+            assert.ok(workflow.includes('NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/'));
+            assert.ok(workflow.includes('COREPACK_ENABLE_DOWNLOAD_PROMPT: 0'));
+            assert.ok(corepackInstallIndex >= 0);
+            assert.ok(yarnSeedIndex > corepackInstallIndex);
+            assert.ok(yarnInstallIndex > yarnSeedIndex);
+            assert.ok(yarnUseIndex > yarnSeedIndex);
+            assert.ok(!workflow.includes('cache: yarn'));
+        });
+    }
 
     test('opts out of telemetry for all CLI processes spawned by E2E tests', () => {
         const extensionRoot = path.resolve(__dirname, '..', '..');

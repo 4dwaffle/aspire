@@ -124,6 +124,12 @@ The extension work now lives in `extension_tests_win` instead of also being fold
 
 That keeps `build_packages` focused on the shared package feed, and because `extension_tests_win` has no dependency on the package or archive jobs it can run independently instead of lengthening those critical paths.
 
+### 4. The extension E2E package is built before the matrix needs it
+
+`extension_e2e_package` packages the VSIX right after `setup_for_tests`. It
+needs no .NET package or CLI archive, so running it next to those builds lets
+the E2E matrix start as soon as the Windows archive is ready.
+
 ## Artifact ownership and consumption
 
 Artifact boundaries follow what downstream jobs consume, rather than

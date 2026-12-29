@@ -75,7 +75,7 @@ suite('E2E bridge production gate', () => {
     });
 
     test('packages the E2E VSIX with the bridge opt-in and asserts the emitted bundle', () => {
-        const workflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'extension-e2e-tests.yml'), 'utf8');
+        const workflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'extension-e2e-package.yml'), 'utf8');
         const assertionStart = workflow.indexOf('- name: Assert E2E VSIX contains bridge');
         const productionPackageStart = workflow.indexOf('- name: Package production VSIX');
         assert.ok(assertionStart >= 0 && productionPackageStart > assertionStart);
@@ -106,7 +106,7 @@ suite('E2E bridge production gate', () => {
      * check in this workflow would stay green while the bridge shipped to the Marketplace.
      */
     test('packages a production VSIX without the bridge opt-in and asserts the bridge is absent', () => {
-        const workflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'extension-e2e-tests.yml'), 'utf8');
+        const workflow = fs.readFileSync(path.join(extensionRoot, '..', '.github', 'workflows', 'extension-e2e-package.yml'), 'utf8');
         const assertionStart = workflow.indexOf('- name: Assert production VSIX excludes bridge');
         const uploadStart = workflow.indexOf('- name: Upload VSIX');
         assert.ok(assertionStart >= 0 && uploadStart > assertionStart);

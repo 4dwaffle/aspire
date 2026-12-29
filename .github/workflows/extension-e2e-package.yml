@@ -1,0 +1,125 @@
+# Packages the VSIX that the extension E2E matrix installs. It needs nothing from the package or CLI
+# archive builds, so tests.yml runs it next to them instead of after them.
+name: Package VS Code extension for E2E tests
+
+on:
+  workflow_call:
+    inputs:
+      extensionVersionOverride:
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  verify_prerequisites:
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
+    name: Verify extension E2E prerequisites
+    runs-on: ubuntu-latest
+    env:
+      NPM_REGISTRY: https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public-npm/npm/registry/
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.x'
+
+      - name: Install Corepack
+        working-directory: extension
+        run: |
+          CorepackHome="$RUNNER_TEMP/corepack"
+          export COREPACK_HOME="$CorepackHome"
+          echo "COREPACK_HOME=$CorepackHome" >> "$GITHUB_ENV"
+
+          CorepackVersion="$(cat scripts/corepack-version.txt)"
+          npm install --global --force --registry "$NPM_REGISTRY" "corepack@$CorepackVersion"
+
+          npmGlobalBin="$(npm prefix --global)/bin"
+          export PATH="$npmGlobalBin:$PATH"
+          echo "$npmGlobalBin" >> "$GITHUB_PATH"
+
+          installed="$(corepack --version)"
+          if [ "$installed" != "$CorepackVersion" ]; then
+            echo "::error::corepack version mismatch: expected $CorepackVersion, got '$installed'."
+            exit 1
+          fi
+
+          corepack enable
+          node ./scripts/prepareCorepackYarn.mjs
+          corepack yarn --version
+
+      - name: Validate lockfile registries
+        working-directory: extension
+        run: node scripts/validate-lockfile-registry.cjs
+
+      - name: Install extension dependencies
+        working-directory: extension
+        run: |
+          for attempt in 1 2 3; do
+            if corepack yarn install --frozen-lockfile --non-interactive; then
+              exit 0
+            else
+              exitCode=$?
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::corepack yarn install failed after $attempt attempts."
+              exit "$exitCode"
+            fi
+
+            delay=$((attempt * 30))
+            echo "corepack yarn install failed with exit code $exitCode. Retrying in ${delay}s (attempt $((attempt + 1)) of 3)."
+            sleep "$delay"
+          done
+
+      - name: Verify locked ExTester
+        working-directory: extension
+        run: node scripts/run-e2e.js --verify-extester-feed
+
+      # This job owns the VSIX installed by the matrix, so fan-out starts only
+      # after the package has been built, validated, and uploaded successfully.
+      - name: Override extension version for PR builds
+        if: ${{ inputs.extensionVersionOverride != '' }}
+        working-directory: extension
+        env:
+          EXTENSION_VERSION_OVERRIDE: ${{ inputs.extensionVersionOverride }}
+        run: corepack yarn version --new-version "$EXTENSION_VERSION_OVERRIDE" --no-git-tag-version
+
+      - name: Package VSIX
+        working-directory: extension
+        env:
+          ASPIRE_EXTENSION_E2E_INCLUDE_BRIDGE: "true"
+        run: |
+          # vsce opens the output file directly without creating its parent directory.
+          mkdir -p out
+          corepack yarn run vsce package --pre-release -o out/aspire-extension.vsix
+
+      - name: Assert E2E VSIX contains bridge
+        working-directory: extension
+        shell: pwsh
+        run: ../.github/scripts/assert-extension-e2e-bridge-vsix.ps1 -VsixPath out/aspire-extension.vsix -Expected Present
+
+      # Packaged separately because the E2E VSIX intentionally contains the bridge.
+      # No env override here reproduces the shipping build, where webpack stubs the
+      # bridge in production mode and step-scoped env values do not leak.
+      - name: Package production VSIX
+        working-directory: extension
+        run: corepack yarn run vsce package --pre-release -o out/aspire-extension-production.vsix
+
+      - name: Assert production VSIX excludes bridge
+        working-directory: extension
+        shell: pwsh
+        run: ../.github/scripts/assert-extension-e2e-bridge-vsix.ps1 -VsixPath out/aspire-extension-production.vsix -Expected Absent
+
+      - name: Upload VSIX
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aspire-extension
+          path: extension/out/aspire-extension.vsix
+          if-no-files-found: error
