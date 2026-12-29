@@ -107,7 +107,8 @@ still select their normal validation.
 | `<GROUP_NAME>` | a named group (see `groups:`) expanding **recursively** to its `test:`/`job:` members |
 
 Starter validation runs C#, TypeScript, and Go starters on all six native runner
-platforms. The Go scenario waits for an HTTP response from the frontend before
+platforms. On macOS the TypeScript starter runs in its own job because those jobs
+start last and finish the workflow. The Go scenario waits for an HTTP response from the frontend before
 stopping the first run and after restart. After restart it also checks the API
 on every platform and Redis on Linux.
 Containerless macOS/Windows runners use `--use-redis-cache false`; the default

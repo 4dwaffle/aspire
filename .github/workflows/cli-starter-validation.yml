@@ -24,6 +24,13 @@ on:
       checkoutRef:
         required: true
         type: string
+      # JSON array with one entry per parallel job. Each entry is a comma-separated list of starter
+      # templates for that job to validate. The TypeScript starter takes about as long as the other
+      # two together, so slow runners split it out.
+      templateShards:
+        required: false
+        type: string
+        default: '["aspire-ts-starter,aspire-starter,aspire-go-starter"]'
 
 permissions:
   actions: read
@@ -31,9 +38,13 @@ permissions:
 
 jobs:
   validate:
-    name: Validate
+    name: ${{ strategy.job-total > 1 && format('Validate ({0})', matrix.templates) || 'Validate' }}
     if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
     runs-on: ${{ inputs.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        templates: ${{ fromJson(inputs.templateShards) }}
     # Shared budget for every caller of this reusable workflow. The validation script can spend
     # up to six startup waits, six resource waits (seven on Linux), and two frontend
     # HTTP waits. On Windows ARM64 that is 58 minutes before template creation,
@@ -125,13 +136,15 @@ jobs:
           PR_NUMBER: ${{ inputs.prNumber }}
           MAX_STARTUP_SECONDS: ${{ inputs.maxStartupSeconds }}
           RESOURCE_READY_TIMEOUT_SECONDS: ${{ inputs.resourceReadyTimeoutSeconds }}
+          STARTER_TEMPLATES: ${{ matrix.templates }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           & "$env:GITHUB_WORKSPACE/eng/scripts/cli-starter-validation.ps1" `
             -PRNumber ([int]$env:PR_NUMBER) `
             -MaxStartupSeconds ([int]$env:MAX_STARTUP_SECONDS) `
-            -ResourceReadyTimeoutSeconds ([int]$env:RESOURCE_READY_TIMEOUT_SECONDS)
+            -ResourceReadyTimeoutSeconds ([int]$env:RESOURCE_READY_TIMEOUT_SECONDS) `
+            -StarterTemplates ($env:STARTER_TEMPLATES -split ',')
 
       - name: Collect CLI logs
         if: always()
@@ -160,6 +173,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cli-starter-validation-${{ inputs.artifactSuffix }}
+          name: cli-starter-validation-${{ inputs.artifactSuffix }}${{ strategy.job-total > 1 && format('-{0}', strategy.job-index) || '' }}
           path: ${{ runner.temp }}/aspire-cli-starter-validation-upload/starter-validation.tar
           if-no-files-found: ignore

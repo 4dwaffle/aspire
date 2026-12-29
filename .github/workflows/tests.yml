@@ -763,6 +763,7 @@ jobs:
     with:
       runner: macos-15-intel
       artifactSuffix: macos-x64
+      templateShards: '["aspire-ts-starter", "aspire-starter,aspire-go-starter"]'
       maxStartupSeconds: 180
       resourceReadyTimeoutSeconds: 180
       prNumber: ${{ github.event.pull_request.number }}
@@ -777,6 +778,7 @@ jobs:
     with:
       runner: macos-latest
       artifactSuffix: macos-arm64
+      templateShards: '["aspire-ts-starter", "aspire-starter,aspire-go-starter"]'
       maxStartupSeconds: 120
       resourceReadyTimeoutSeconds: 120
       prNumber: ${{ github.event.pull_request.number }}
