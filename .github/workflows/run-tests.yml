@@ -182,22 +182,59 @@ jobs:
         shell: pwsh
         run: ./eng/scripts/hide-wslc.ps1
 
+      # An artifact download occasionally trickles at ~0.2 MB/s. The action only gives up after 30 seconds without
+      # any data, so one download can use up the whole job timeout. That cancels the run, and cancelled runs are not
+      # retried automatically. Downloads normally take seconds, so cap each one and retry on a new connection.
+      # Composite actions don't support step timeouts, so every retry is a separate step.
       - name: Download prebuilt CLI E2E Docker image
+        id: download_dotnet_image
         if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-dotnet-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry download prebuilt CLI E2E Docker image
+        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && steps.download_dotnet_image.outcome == 'failure' }}
+        timeout-minutes: 10
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-dotnet-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Download prebuilt CLI E2E polyglot Docker image
+        id: download_polyglot_image
         if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-polyglot-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry download prebuilt CLI E2E polyglot Docker image
+        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && steps.download_polyglot_image.outcome == 'failure' }}
+        timeout-minutes: 10
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-image
           path: ${{ github.workspace }}/cli-e2e-image
 
       - name: Download prebuilt CLI E2E Java Docker image
+        id: download_java_image
         if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && contains(inputs.testShortName, 'Java') }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-polyglot-java-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry download prebuilt CLI E2E Java Docker image
+        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && contains(inputs.testShortName, 'Java') && steps.download_java_image.outcome == 'failure' }}
+        timeout-minutes: 10
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-java-image
@@ -206,7 +243,18 @@ jobs:
       # Go CLI E2E classes are named Go*, so '-Go' matches the class suffix of the split job name
       # (Cli.EndToEnd-GoStarterTemplateTests) without matching names that merely contain "go" (MongoDB, Config).
       - name: Download prebuilt CLI E2E Go Docker image
+        id: download_go_image
         if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && contains(inputs.testShortName, '-Go') }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-e2e-polyglot-go-image
+          path: ${{ github.workspace }}/cli-e2e-image
+
+      - name: Retry download prebuilt CLI E2E Go Docker image
+        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && runner.os == 'Linux' && contains(inputs.testShortName, '-Go') && steps.download_go_image.outcome == 'failure' }}
+        timeout-minutes: 10
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-e2e-polyglot-go-image
@@ -225,7 +273,18 @@ jobs:
             --require-go "${{ contains(inputs.testShortName, '-Go') }}"
 
       - name: Download built nugets
+        id: download_nugets
         if: ${{ fromJson(inputs.properties).requiresNugets == true }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: built-nugets
+          path: ${{ github.workspace }}/artifacts/packages
+
+      - name: Retry download built nugets
+        if: ${{ fromJson(inputs.properties).requiresNugets == true && steps.download_nugets.outcome == 'failure' }}
+        timeout-minutes: 10
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: built-nugets
@@ -268,7 +327,18 @@ jobs:
           "rid=$rid"    | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Download arch-specific nugets
+        id: download_arch_nugets
         if: ${{ fromJson(inputs.properties).requiresNugets == true }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built-nugets-for-${{ steps.compute_rid.outputs.rid }}
+          path: ${{ github.workspace }}/arch-specific
+
+      - name: Retry download arch-specific nugets
+        if: ${{ fromJson(inputs.properties).requiresNugets == true && steps.download_arch_nugets.outcome == 'failure' }}
+        timeout-minutes: 10
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -296,7 +366,18 @@ jobs:
           }
 
       - name: Download CLI native archives
+        id: download_cli_archives
         if: ${{ fromJson(inputs.properties).requiresCliArchive == true }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-native-archives-${{ steps.compute_rid.outputs.rid }}
+          path: ${{ github.workspace }}/cli-archives
+
+      - name: Retry download CLI native archives
+        if: ${{ fromJson(inputs.properties).requiresCliArchive == true && steps.download_cli_archives.outcome == 'failure' }}
+        timeout-minutes: 10
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-native-archives-${{ steps.compute_rid.outputs.rid }}
