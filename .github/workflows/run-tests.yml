@@ -58,8 +58,9 @@ permissions:
 jobs:
 
   test:
-    if: ${{ github.repository == 'microsoft/aspire' }}
-    runs-on: ${{ inputs.os }}
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
+    # Forks have no 8-core runners.
+    runs-on: ${{ github.repository_owner != 'microsoft' && inputs.os == '8-core-ubuntu-latest' && 'ubuntu-latest' || inputs.os }}
     timeout-minutes: 60
     name: ${{ inputs.testShortName }} (${{ inputs.os }})
     env:

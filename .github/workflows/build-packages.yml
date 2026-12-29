@@ -10,8 +10,8 @@ on:
 jobs:
   build_packages:
     name: Build packages
-    if: ${{ github.repository == 'microsoft/aspire' }}
-    runs-on: 8-core-ubuntu-latest
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
+    runs-on: ${{ github.repository_owner == 'microsoft' && '8-core-ubuntu-latest' || 'ubuntu-latest' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

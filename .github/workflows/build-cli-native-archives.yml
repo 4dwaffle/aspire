@@ -31,8 +31,9 @@ jobs:
 
   build_cli_archives:
     name: Build CLI (${{ matrix.targets.rids }})
-    if: ${{ github.repository == 'microsoft/aspire' }}
-    runs-on: ${{ matrix.targets.runner }}
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
+    # Forks have no 8-core runners.
+    runs-on: ${{ github.repository_owner != 'microsoft' && matrix.targets.runner == '8-core-ubuntu-latest' && 'ubuntu-latest' || matrix.targets.runner }}
     strategy:
       matrix:
         targets: ${{ fromJson(inputs.targets) }}

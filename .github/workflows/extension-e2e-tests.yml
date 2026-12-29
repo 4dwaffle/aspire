@@ -10,7 +10,7 @@ on:
 
 jobs:
   verify_prerequisites:
-    if: ${{ github.repository == 'microsoft/aspire' }}
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
     name: Verify extension E2E prerequisites
     runs-on: ubuntu-latest
     env:
@@ -120,7 +120,7 @@ jobs:
           if-no-files-found: error
 
   extension_e2e:
-    if: ${{ github.repository == 'microsoft/aspire' }}
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
     name: VS Code extension E2E (${{ matrix.name }}, ${{ matrix.shardName }})
     needs: verify_prerequisites
     runs-on: ${{ matrix.runner }}

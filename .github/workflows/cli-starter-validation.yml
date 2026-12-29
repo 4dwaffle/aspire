@@ -32,7 +32,7 @@ permissions:
 jobs:
   validate:
     name: Validate
-    if: ${{ github.repository == 'microsoft/aspire' }}
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
     runs-on: ${{ inputs.runner }}
     # Shared budget for every caller of this reusable workflow. The validation script can spend
     # up to six startup waits, six resource waits (seven on Linux), and two frontend
@@ -41,6 +41,8 @@ jobs:
     timeout-minutes: 80
     env:
       GH_TOKEN: ${{ github.token }}
+      # get-aspire-cli-pr.ps1 downloads this run's artifacts from this repository.
+      ASPIRE_REPO: ${{ github.repository }}
     steps:
       - name: Configure NuGet package cache (Windows)
         if: runner.os == 'Windows'

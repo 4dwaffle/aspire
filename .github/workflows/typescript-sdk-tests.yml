@@ -9,7 +9,7 @@ on:
 
 jobs:
   typescript_unit_tests:
-    if: ${{ github.repository == 'microsoft/aspire' }}
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
     name: TypeScript SDK Tests Job
     runs-on: ubuntu-latest
     timeout-minutes: 5

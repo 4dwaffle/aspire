@@ -21,7 +21,7 @@ permissions:
 jobs:
   validate:
     name: Validate
-    if: ${{ github.repository == 'microsoft/aspire' }}
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     steps:

@@ -30,7 +30,7 @@ env:
 jobs:
   build:
     name: Build CLI E2E Docker image
-    if: ${{ github.repository == 'microsoft/aspire' }}
+    if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
     runs-on: ${{ github.repository_owner == 'microsoft' && '8-core-ubuntu-latest' || 'ubuntu-latest' }}
     timeout-minutes: 45
 
