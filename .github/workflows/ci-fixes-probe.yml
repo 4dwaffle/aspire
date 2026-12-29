@@ -1,7 +1,6 @@
 name: CI fixes probe
 on:
-  push:
-    branches: [test/ci-fixes-probe]
+  pull_request:
 permissions:
   actions: read
   contents: read
