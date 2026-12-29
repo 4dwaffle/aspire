@@ -274,9 +274,14 @@ path_rules:
     reason: this reusable workflow only produces native CLI archives, so only jobs/tests that list build_cli_archive_* or require CLI archives are affected
 
   - paths:
+      - .github/workflows/build-native-runtime-packages.yml
+    targets: [test:Aspire.Templates.Tests]
+    reason: this reusable workflow only produces the Dashboard and DCP packages that the Windows and macOS package tests install
+
+  - paths:
       - build.cmd
-    targets: [test:Aspire.Templates.Tests, job:cli-starter-validation, job:extension-e2e, job:native-dashboard-validation, job:winget-installer]
-    reason: Bundle.proj invokes build.cmd to produce the Windows CLI archives consumed by these tests and jobs
+    targets: [job:cli-starter-validation, job:extension-e2e, job:native-dashboard-validation, job:winget-installer]
+    reason: Bundle.proj invokes build.cmd to produce the Windows CLI archives consumed by these jobs
 
   # --- convention misses: integration dirs whose covering test is NOT the same-named one ------
   - paths: [src/Aspire.Hosting.Azure.*/**]

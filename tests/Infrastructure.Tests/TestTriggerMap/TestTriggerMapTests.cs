@@ -1207,18 +1207,18 @@ public sealed class TestTriggerMapTests
     }
 
     [Fact]
-    public void WindowsBuildLauncherSelectsWindowsArchiveConsumingTestProjects()
+    public void RuntimePackagesWorkflowSelectsWindowsAndMacOSPackageTestProjects()
     {
         GraphAffectedProjects.EnsureMSBuildRegistered();
-        // The Windows package-test bucket depends on the Windows archive. The
-        // separate RequiresCliArchive bucket depends on the Linux archive.
+        // The Windows and macOS package-test buckets install the packages this workflow builds. The
+        // Linux package-test and RequiresCliArchive buckets depend on the Linux archive instead.
         var consumers = LoadArtifactConsumingTestProjectMetadata(Path.Combine(RepoRoot.Path, "Aspire.slnx"))
-            .Where(project => !project.SkipTests && project.RunsOnWindows && project.RequiresNugets && !project.RequiresCliArchive)
+            .Where(project => !project.SkipTests && (project.RunsOnWindows || project.RunsOnMacOS) && project.RequiresNugets && !project.RequiresCliArchive)
             .Select(project => project.Name)
             .ToArray();
         Assert.NotEmpty(consumers);
 
-        var result = SelectWithRealMap("build.cmd");
+        var result = SelectWithRealMap(".github/workflows/build-native-runtime-packages.yml");
 
         Assert.Equal(consumers.Append("Infrastructure.Tests").Order(StringComparer.Ordinal), result.TestProjects.Order(StringComparer.Ordinal));
     }
@@ -1448,12 +1448,13 @@ public sealed class TestTriggerMapTests
                 IsTrue(node.ProjectInstance.GetPropertyValue("SkipTests")),
                 IsTrue(node.ProjectInstance.GetPropertyValue("RequiresNugets")),
                 IsTrue(node.ProjectInstance.GetPropertyValue("RequiresCliArchive")),
-                IsTrue(node.ProjectInstance.GetPropertyValue("RunOnGithubActionsWindows"))))
+                IsTrue(node.ProjectInstance.GetPropertyValue("RunOnGithubActionsWindows")),
+                IsTrue(node.ProjectInstance.GetPropertyValue("RunOnGithubActionsMacOS"))))
             .GroupBy(project => project.Name, StringComparer.Ordinal)
             .Select(group => group.First());
     }
 
-    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets, bool RequiresCliArchive, bool RunsOnWindows);
+    private sealed record ArtifactConsumingTestProject(string Name, bool SkipTests, bool RequiresNugets, bool RequiresCliArchive, bool RunsOnWindows, bool RunsOnMacOS);
 
     private static bool IsMatrixTestProject(string projectPath)
     {

@@ -3,6 +3,7 @@
     Creates a component bundle archive and a native CLI with that archive embedded.
 
     Usage: dotnet msbuild eng/Bundle.proj /p:TargetRid=linux-x64 /p:Configuration=Release
+    Dashboard and DCP packages only: dotnet msbuild eng/Bundle.proj /t:BuildStandalonePackages /p:BuildDistributionPackages=true /p:PackDcpPackage=true /p:TargetRid=win-x64 /p:Configuration=Release
     Tray only: dotnet msbuild eng/Bundle.proj /t:PublishTray /p:TargetRid=osx-arm64 /p:Configuration=Release
 
     Outputs (one TargetRid per invocation):
@@ -474,6 +475,18 @@
 
     <Error Condition="!Exists('%(_RequiredPreparedBundleFile.Identity)')"
            Text="Prepared bundle input is missing: %(_RequiredPreparedBundleFile.Identity). Publish bundle components before signing and packaging." />
+  </Target>
+
+  <!-- The Dashboard and DCP NuGet packages without the rest of the bundle, for consumers that
+       run an AppHost but never the CLI. A full build produces the same packages the same way. -->
+  <Target Name="BuildStandalonePackages"
+          DependsOnTargets="_ValidateStandalonePackageConfiguration;_RestoreDcpPackage;_PublishDashboard;_BuildStandaloneComponentPackages" />
+
+  <Target Name="_ValidateStandalonePackageConfiguration" DependsOnTargets="_InitializeBundleBuild">
+    <Error Condition="'$(BuildDistributionPackages)' != 'true'"
+           Text="BuildStandalonePackages requires BuildDistributionPackages=true." />
+    <Error Condition="'$(Sign)' == 'true'"
+           Text="BuildStandalonePackages does not sign. Use the full bundle build for signed packages." />
   </Target>
 
   <!-- Consume prepared component outputs without republishing signed inputs. -->
