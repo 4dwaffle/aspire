@@ -610,8 +610,31 @@ jobs:
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
       includeArtifactMetadata: true
 
+  # Windows and macOS CLI archives take 14-19 minutes, but the package tests only need the Dashboard
+  # and DCP packages. Building those two separately lets the tests start before the CLI is ready.
+  # Linux has no equivalent: its archive is fast enough that waiting for it costs less.
+  build_runtime_packages_windows:
+    name: Build native runtime packages (Windows)
+    needs: setup_for_tests
+    if: ${{ fromJson(needs.setup_for_tests.outputs.tests_matrix_requires_nugets_windows).include[0] != null }}
+    uses: ./.github/workflows/build-native-runtime-packages.yml
+    with:
+      versionOverrideArg: ${{ inputs.versionOverrideArg }}
+      runner: windows-latest
+      rid: win-x64
+
+  build_runtime_packages_macos:
+    name: Build native runtime packages (macOS)
+    needs: setup_for_tests
+    if: ${{ fromJson(needs.setup_for_tests.outputs.tests_matrix_requires_nugets_macos).include[0] != null }}
+    uses: ./.github/workflows/build-native-runtime-packages.yml
+    with:
+      versionOverrideArg: ${{ inputs.versionOverrideArg }}
+      runner: macos-latest
+      rid: osx-arm64
+
   # Split requires-nugets tests by OS so each group depends only on
-  # the CLI archive build for its platform, avoiding cross-OS blocking.
+  # the RID-specific packages for its platform, avoiding cross-OS blocking.
   tests_requires_nugets_linux:
     name: Package tests - Linux
     uses: ./.github/workflows/run-tests.yml
@@ -634,7 +657,7 @@ jobs:
   tests_requires_nugets_windows:
     name: Package tests - Windows
     uses: ./.github/workflows/run-tests.yml
-    needs: [setup_for_tests, build_packages, build_cli_archive_windows]
+    needs: [setup_for_tests, build_packages, build_runtime_packages_windows]
     if: ${{ fromJson(needs.setup_for_tests.outputs.tests_matrix_requires_nugets_windows).include[0] != null }}
     strategy:
       fail-fast: false
@@ -649,11 +672,12 @@ jobs:
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
       includeArtifactMetadata: true
+      ridNugetsArtifactPrefix: runtime-nugets-for
 
   tests_requires_nugets_macos:
     name: Package tests - macOS
     uses: ./.github/workflows/run-tests.yml
-    needs: [setup_for_tests, build_packages, build_cli_archive_macos]
+    needs: [setup_for_tests, build_packages, build_runtime_packages_macos]
     if: ${{ fromJson(needs.setup_for_tests.outputs.tests_matrix_requires_nugets_macos).include[0] != null }}
     strategy:
       fail-fast: false
@@ -668,6 +692,7 @@ jobs:
       properties: ${{ toJson(matrix.properties) }}
       ignoreTestFailures: ${{ matrix.properties.nonBlockingTestFailures }}
       includeArtifactMetadata: true
+      ridNugetsArtifactPrefix: runtime-nugets-for
 
   tests_requires_cli_archive:
     name: CLI archive tests
@@ -1067,6 +1092,8 @@ jobs:
       native_dashboard_validation_macos_arm64,
       typescript_sdk_tests,
       typescript_api_compat,
+      build_runtime_packages_windows,
+      build_runtime_packages_macos,
       tests_no_nugets,
       tests_requires_nugets_linux,
       tests_requires_nugets_windows,

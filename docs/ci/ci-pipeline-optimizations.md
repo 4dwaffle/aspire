@@ -31,7 +31,10 @@ The main test workflow in `.github/workflows/tests.yml` is organized into these 
    - Upload `built-nugets-for-{rid}` artifacts for downstream tests
    - Upload `cli-native-archives-{rid}` artifacts for archive consumers such as polyglot validation
 
-4. Test execution lanes
+4. `build_runtime_packages_windows`, `build_runtime_packages_macos`
+   - Build only the RID-specific DCP and Dashboard packages for package tests on that OS
+
+5. Test execution lanes
    - `tests_no_nugets`
    - `tests_requires_nugets_linux`
    - `tests_requires_nugets_windows`
@@ -40,7 +43,7 @@ The main test workflow in `.github/workflows/tests.yml` is organized into these 
    - `polyglot_validation`
    - `extension_tests_win`
 
-5. `results`
+6. `results`
    - Aggregates the final workflow status after all required lanes finish
 
 ## Why the jobs are split this way
@@ -64,17 +67,18 @@ The workflow uses one CLI archive job per platform instead of one combined matri
 That allows downstream jobs to wait only for the archive that matches their runner and RID:
 
 - Linux tests wait for `build_cli_archive_linux`
-- Windows tests wait for `build_cli_archive_windows`
-- macOS tests wait for `build_cli_archive_macos`
+- Windows CLI consumers wait for `build_cli_archive_windows`
+- macOS CLI consumers wait for `build_cli_archive_macos`
 
 If these stayed grouped behind one logical dependency, the slowest platform would delay every dependent test lane.
 
 ### 3. `requires_nugets` tests are split by OS
 
-Tests that need built packages also need the correct RID-specific DCP/Dashboard packages. Because those packages are produced by the CLI archive job for the same OS, the workflow splits the `requires_nugets` bucket into Linux, Windows, and macOS lanes.
+Tests that need built packages also need the correct RID-specific DCP/Dashboard packages. Those packages come from a different job on each OS (the CLI archive job on Linux, the runtime packages job on Windows and macOS), so the workflow splits the `requires_nugets` bucket into Linux, Windows, and macOS lanes.
 
 That keeps the dependency graph aligned with artifact production:
 
+- the Windows and macOS lanes do not wait for the CLI: `build_runtime_packages_{os}` builds only the DCP and Dashboard packages, which these tests extract and run directly
 - the Linux lane does not wait for Windows or macOS artifacts
 - the Windows lane does not wait for Linux or macOS artifacts
 - the macOS lane does not wait for Linux or Windows artifacts
@@ -133,12 +137,13 @@ everything a producer happens to build:
 |---|---|---|
 | `built-nugets` | Shared package build | Common NuGet feed, without CLI payloads |
 | `built-nugets-for-{rid}` | Matching CLI archive job | RID-specific NuGets for the local test feed |
+| `runtime-nugets-for-{rid}` | Runtime packages job (Windows and macOS) | DCP and Dashboard packages for package tests, without the CLI |
 | `cli-native-archives-{rid}` | Matching CLI archive job | Native CLI for archive consumers and downstream packaging |
 | `cli-npm-packages-{rid}` | Matching CLI archive job | npm pointer and RID tarballs for investigation and manual downloads |
 
 Package-dependent tests combine the shared feed with the RID-specific feed
 matching their runner. That is why their dependencies must preserve the OS
-relationship between test lane and CLI archive lane.
+relationship between test lane and producer job.
 
 npm packaging and verification still run, but their outputs are separate so
 NuGet consumers do not pay to download them. This reduces artifact transfer,

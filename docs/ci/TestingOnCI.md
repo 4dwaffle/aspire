@@ -167,7 +167,9 @@ In `.github/workflows/tests.yml`, the workflow:
     - `tests_no_nugets`: Runs immediately after enumeration
     - `build_packages`: Produces the shared package feed used by all package-dependent jobs
     - `build_cli_archive_linux`, `build_cli_archive_windows`, `build_cli_archive_macos`: Build native CLI archives and the matching RID-specific DCP/Dashboard packages in parallel with `build_packages`
-    - `tests_requires_nugets_linux`, `tests_requires_nugets_windows`, `tests_requires_nugets_macos`: Wait for `build_packages` plus only the CLI archive job for their OS
+    - `build_runtime_packages_windows`, `build_runtime_packages_macos`: Build only the RID-specific DCP/Dashboard packages, when there are package tests to run on that OS
+    - `tests_requires_nugets_linux`: Waits for `build_packages` and `build_cli_archive_linux`
+    - `tests_requires_nugets_windows`, `tests_requires_nugets_macos`: Wait for `build_packages` and the runtime packages job for their OS
     - `tests_requires_cli_archive`: Waits for `build_packages` and `build_cli_archive_linux`
     - `polyglot_validation`: Waits for `build_packages` and `build_cli_archive_linux`
 
@@ -181,7 +183,7 @@ The workflow intentionally favors shorter dependency chains over a smaller numbe
 
 1. **`no_nugets` jobs start first** so pure managed/unit test coverage begins as soon as enumeration finishes.
 2. **`build_packages` and the CLI archive jobs run in parallel** because the CLI archive workflow builds its own RID-specific DCP and Dashboard packages locally. That removes a serial dependency where archive creation would otherwise wait for the shared package build.
-3. **`requires_nugets` is split by OS** because each OS-specific test group needs the RID-specific DCP/Dashboard packages produced by that platform's CLI archive job. Splitting the jobs prevents Linux tests from waiting on the slower Windows or macOS archive builds.
+3. **`requires_nugets` is split by OS** because each OS-specific test group needs the DCP/Dashboard packages for its RID. Linux takes them from the CLI archive job. The Windows and macOS archives take much longer, so those groups use a separate job that builds only the two packages. These tests never run the CLI.
 4. **`tests_requires_cli_archive` and `polyglot_validation` only depend on the Linux archive** because the current consumers in those buckets use the Linux CLI archive path. That keeps linux-only validation on the fastest available path instead of blocking on unrelated Windows or macOS work.
 5. **The `results` job depends on every relevant lane** so the workflow still reports a single final status after the parallelized work completes.
 
@@ -265,7 +267,7 @@ For tests that need the built Aspire packages (e.g., template tests, end-to-end 
 </PropertyGroup>
 ```
 
-These tests wait for the `build_packages` job before running. In the main `tests.yml` workflow they are then split by OS so each lane can also wait for the matching RID-specific packages produced by that platform's CLI archive job.
+These tests wait for the `build_packages` job before running. In the main `tests.yml` workflow they are then split by OS so each lane can also wait for the RID-specific packages for its platform: from the CLI archive job on Linux, and from the runtime packages job on Windows and macOS.
 
 ## Requiring CLI Native Archives
 

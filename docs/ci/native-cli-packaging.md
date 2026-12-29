@@ -15,7 +15,7 @@ The archive contains the native `aspire` executable plus runtime files that must
 
 ## GitHub Actions PR builds
 
-The GitHub Actions test workflow builds native CLI archives per OS/RID and uploads them as `cli-native-archives-*` artifacts. Package-dependent test lanes download the RID-specific packages produced by the matching archive job.
+The GitHub Actions test workflow builds native CLI archives per OS/RID and uploads them as `cli-native-archives-*` artifacts. Linux package-dependent test lanes download the RID-specific packages from the archive job; the Windows and macOS lanes get them from `build-native-runtime-packages.yml`.
 
 These PR artifacts are useful for validation and dogfooding, but they are not the final official signed release artifacts.
 

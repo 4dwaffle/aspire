@@ -7,8 +7,8 @@
   dependency-based matrices for GitHub Actions consumption:
   1. tests_matrix_no_nugets — tests with no package dependencies
   2. tests_matrix_requires_nugets_{linux,windows,macos} — tests needing built
-     NuGet packages, split by OS so each group can depend on the per-OS CLI
-     archive build that produces its RID-specific DCP/Dashboard NuGets
+     NuGet packages, split by OS so each group can depend on the job
+     that produces its RID-specific DCP/Dashboard NuGets
   3. tests_matrix_requires_cli_archive — tests needing CLI native archives
 
 .PARAMETER AllTestsMatrix
@@ -90,7 +90,7 @@ Write-Host "  - Requires nugets: $($nugetEntries.Count)"
 Write-Host "  - Requires CLI archive: $($cliArchiveEntries.Count)"
 
 # Further split nuget entries by OS so test jobs can depend on
-# the per-OS CLI archive build that produces their RID-specific NuGets.
+# the per-OS job that produces their RID-specific NuGets.
 function Get-OsCategory([string]$runsOn) {
   if ($runsOn -match 'ubuntu|linux') { return 'linux' }
   if ($runsOn -match 'windows')      { return 'windows' }
