@@ -117,29 +117,59 @@ public class AzureSqlExtensionsTests(ITestOutputHelper testOutputHelper)
     [RequiresFeature(TestFeature.ContainerRuntime)]
     public async Task RunAsEmulatorCreatesDatabasesOnAzureSqlEngine(bool addDatabaseBefore)
     {
-        using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
-        var sql = builder.AddAzureSqlServer("sql");
-        var database = addDatabaseBefore ? sql.AddDatabase("db", "app-db]quoted") : null;
-        sql.RunAsEmulator();
-        database ??= sql.AddDatabase("db", "app-db]quoted");
-        var secondDatabase = sql.AddDatabase("second-db");
-
-        await using var app = builder.Build();
-        using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        await app.StartAsync(startupTimeout.Token);
-
-        using var queryTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        foreach (var db in new[] { database, secondDatabase })
+        if (!await TryRunAttemptAsync(mayRecover: true))
         {
-            await app.ResourceNotifications.WaitForResourceHealthyAsync(db.Resource.Name, queryTimeout.Token);
-            await using var connection = new SqlConnection(await db.Resource.ConnectionStringExpression.GetValueAsync(queryTimeout.Token));
-            await connection.OpenAsync(queryTimeout.Token);
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT DB_NAME(), CAST(SERVERPROPERTY('EngineEdition') AS int)";
-            await using var reader = await command.ExecuteReaderAsync(queryTimeout.Token);
-            Assert.True(await reader.ReadAsync(queryTimeout.Token));
-            Assert.Equal(db.Resource.DatabaseName, reader.GetString(0));
-            Assert.Equal(5, reader.GetInt32(1));
+            Assert.True(await TryRunAttemptAsync(mayRecover: false), "Recovery must not request another attempt.");
+        }
+
+        async Task<bool> TryRunAttemptAsync(bool mayRecover)
+        {
+            using var builder = TestDistributedApplicationBuilder.Create(testOutputHelper);
+            var sql = builder.AddAzureSqlServer("sql");
+            var database = addDatabaseBefore ? sql.AddDatabase("db", "app-db]quoted") : null;
+            sql.RunAsEmulator();
+            database ??= sql.AddDatabase("db", "app-db]quoted");
+            var secondDatabase = sql.AddDatabase("second-db");
+
+            await using var app = builder.Build();
+            var server = Assert.IsType<SqlServerServerResource>(sql.Resource.InnerResource);
+            var startedAt = DateTimeOffset.UtcNow;
+            using var startupTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            await app.StartAsync(startupTimeout.Token);
+
+            using var queryTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            try
+            {
+                await app.ResourceNotifications.WaitForResourceHealthyAsync(database.Resource.Name, queryTimeout.Token);
+            }
+            catch (DistributedApplicationException) when (mayRecover && !queryTimeout.IsCancellationRequested)
+            {
+                // There is no data volume, so the replacement container starts from a clean file system.
+                if (!await TryCleanUpLsaStartupFailureAsync(app.ResourceNotifications, app.StopAsync, server.Name, startedAt,
+                    builder.Configuration, queryTimeout.Token, initialVolume: null, RunDockerProbeAsync,
+                    WaitBeforeSqlEmulatorRetryAsync, TestContext.Current.CancellationToken))
+                {
+                    throw;
+                }
+
+                testOutputHelper.WriteLine("Retrying SQL emulator startup once after AppLoader LSA failure (exit 1).");
+                return false;
+            }
+
+            foreach (var db in new[] { database, secondDatabase })
+            {
+                await app.ResourceNotifications.WaitForResourceHealthyAsync(db.Resource.Name, queryTimeout.Token);
+                await using var connection = new SqlConnection(await db.Resource.ConnectionStringExpression.GetValueAsync(queryTimeout.Token));
+                await connection.OpenAsync(queryTimeout.Token);
+                await using var command = connection.CreateCommand();
+                command.CommandText = "SELECT DB_NAME(), CAST(SERVERPROPERTY('EngineEdition') AS int)";
+                await using var reader = await command.ExecuteReaderAsync(queryTimeout.Token);
+                Assert.True(await reader.ReadAsync(queryTimeout.Token));
+                Assert.Equal(db.Resource.DatabaseName, reader.GetString(0));
+                Assert.Equal(5, reader.GetInt32(1));
+            }
+
+            return true;
         }
     }
 
