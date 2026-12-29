@@ -72,9 +72,15 @@ jobs:
             polyglot-python
 
   validate_go:
-    name: Go SDK Validation
+    name: Go SDK Validation (${{ matrix.shard }}/${{ strategy.job-total }})
     if: ${{ contains(fromJSON('["microsoft/aspire", "4dwaffle/aspire"]'), github.repository) }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Go builds and vets every validation AppHost one after another, which takes longer than
+        # any other language. Each shard takes every Nth AppHost.
+        shard: [1, 2]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -154,8 +160,13 @@ jobs:
           fi
 
       - name: Run Go SDK validation
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: ${{ strategy.job-total }}
         run: |
           docker run --rm \
+            -e SHARD_INDEX \
+            -e SHARD_TOTAL \
             -e ASPIRE_CLI_CHANNEL="${POLYGLOT_ASPIRE_CLI_CHANNEL}" \
             -v "${{ github.workspace }}:/workspace" \
             -v /var/run/docker.sock:/var/run/docker.sock \

@@ -50,11 +50,12 @@ RUN chmod +x /scripts/setup-local-cli.sh /scripts/test-go.sh /scripts/test-go-pl
 
 # Entrypoint: Set up Aspire CLI and run validation
 # Bundle extraction happens lazily on first command that needs the layout
+# The Redis scenario in test-go.sh is not sharded, so only the first shard runs it.
 ENTRYPOINT ["/bin/bash", "-c", "\
     set -e && \
     /scripts/setup-local-cli.sh && \
     echo '' && \
     echo '=== Running validation ===' && \
-    /scripts/test-go.sh && \
+    if [ ${SHARD_INDEX:-1} = 1 ]; then /scripts/test-go.sh; fi && \
     /scripts/test-go-playground.sh \
 "]
