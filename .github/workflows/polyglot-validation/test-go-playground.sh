@@ -37,12 +37,37 @@ echo "Validation root: $VALIDATION_ROOT"
 APP_DIRS=()
 while IFS= read -r app_dir; do
     APP_DIRS+=("$app_dir")
-done < <(find "$VALIDATION_ROOT" -mindepth 2 -maxdepth 2 -type d -name 'Go' | sort)
+done < <(find "$VALIDATION_ROOT" -mindepth 2 -maxdepth 2 -type d -name 'Go' | LC_ALL=C sort)
 
 if [ ${#APP_DIRS[@]} -eq 0 ]; then
     echo "❌ No Go validation AppHosts found"
     exit 1
 fi
+
+# CI splits the AppHosts across parallel jobs with SHARD_INDEX (1-based) and SHARD_TOTAL.
+# Without them, one run validates every AppHost.
+SHARD_INDEX="${SHARD_INDEX:-1}"
+SHARD_TOTAL="${SHARD_TOTAL:-1}"
+if ! [[ "$SHARD_INDEX" =~ ^[1-9][0-9]*$ && "$SHARD_TOTAL" =~ ^[1-9][0-9]*$ ]] || [ "$SHARD_INDEX" -gt "$SHARD_TOTAL" ]; then
+    echo "❌ Invalid shard: SHARD_INDEX=$SHARD_INDEX SHARD_TOTAL=$SHARD_TOTAL"
+    exit 1
+fi
+
+TOTAL_APPS=${#APP_DIRS[@]}
+SHARD_DIRS=()
+for i in "${!APP_DIRS[@]}"; do
+    if [ $((i % SHARD_TOTAL)) -eq $((SHARD_INDEX - 1)) ]; then
+        SHARD_DIRS+=("${APP_DIRS[$i]}")
+    fi
+done
+
+if [ ${#SHARD_DIRS[@]} -eq 0 ]; then
+    echo "❌ Shard $SHARD_INDEX/$SHARD_TOTAL has no Go validation AppHosts"
+    exit 1
+fi
+
+APP_DIRS=("${SHARD_DIRS[@]}")
+echo "Shard $SHARD_INDEX/$SHARD_TOTAL validates ${#APP_DIRS[@]} of $TOTAL_APPS Go validation AppHosts"
 
 echo "Found ${#APP_DIRS[@]} Go validation AppHosts:"
 for app_dir in "${APP_DIRS[@]}"; do
