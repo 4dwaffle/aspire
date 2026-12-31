@@ -1564,6 +1564,39 @@ public class AzureContainerAppsTests(ITestOutputHelper outputHelper)
               .AppendContentAsFile(bicep, "bicep");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ContainerWithDifferentPortAndTargetPortPublishesExposedPort(bool hasHttpEndpoint)
+    {
+        var builder = TestDistributedApplicationBuilder.Create(DistributedApplicationOperation.Publish, outputHelper);
+
+        builder.AddAzureContainerAppEnvironment("env");
+
+        var container = builder.AddContainer("messaging", "image")
+            .WithEndpoint(port: 1000, targetPort: 5672, name: "first")
+            .WithEndpoint(port: 2000, targetPort: 5673, name: "second");
+        container
+            .WithEnvironment("FIRST", container.GetEndpoint("first"))
+            .WithEnvironment("SECOND", container.GetEndpoint("second"));
+
+        if (hasHttpEndpoint)
+        {
+            container.WithHttpEndpoint(targetPort: 15672, name: "management");
+        }
+
+        using var app = builder.Build();
+
+        await ExecuteBeforeStartHooksAsync(app, default);
+
+        Assert.True(container.Resource.TryGetLastAnnotation<DeploymentTargetAnnotation>(out var target));
+        var resource = Assert.IsAssignableFrom<AzureProvisioningResource>(target.DeploymentTarget);
+
+        var (_, bicep) = await GetManifestWithBicep(resource);
+
+        await Verify(bicep, "bicep").UseParameters(hasHttpEndpoint);
+    }
+
     [Fact]
     public async Task CanPreserveHttpSchemeUsingWithHttpsUpgrade()
     {
