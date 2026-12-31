@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Aspire;
 using Aspire.Azure.Common;
 using Aspire.Azure.Messaging.ServiceBus;
 using Azure.Core;
@@ -85,19 +86,30 @@ public static class AspireServiceBusExtensions
         }
 
         protected override IHealthCheck CreateHealthCheck(ServiceBusClient client, AzureMessagingServiceBusSettings settings)
-            => !string.IsNullOrEmpty(settings.HealthCheckQueueName)
-                    ? new AzureServiceBusQueueHealthCheck(new AzureServiceBusQueueHealthCheckOptions(settings.HealthCheckQueueName)
-                    {
-                        FullyQualifiedNamespace = settings.FullyQualifiedNamespace,
-                        ConnectionString = settings.ConnectionString,
-                        Credential = settings.Credential
-                    })
-                    : new AzureServiceBusTopicHealthCheck(new AzureServiceBusTopicHealthCheckOptions(settings.HealthCheckTopicName!)
-                    {
-                        FullyQualifiedNamespace = settings.FullyQualifiedNamespace,
-                        ConnectionString = settings.ConnectionString,
-                        Credential = settings.Credential
-                    });
+        {
+            var credential = settings.Credential;
+            if (credential is null && string.IsNullOrEmpty(settings.ConnectionString))
+            {
+                credential = AzureCredentialHelper.CreateDefaultAzureCredential();
+            }
+
+            if (!string.IsNullOrEmpty(settings.HealthCheckQueueName))
+            {
+                return new AzureServiceBusQueueHealthCheck(new AzureServiceBusQueueHealthCheckOptions(settings.HealthCheckQueueName)
+                {
+                    FullyQualifiedNamespace = settings.FullyQualifiedNamespace,
+                    ConnectionString = settings.ConnectionString,
+                    Credential = credential
+                });
+            }
+
+            return new AzureServiceBusTopicHealthCheck(new AzureServiceBusTopicHealthCheckOptions(settings.HealthCheckTopicName!)
+            {
+                FullyQualifiedNamespace = settings.FullyQualifiedNamespace,
+                ConnectionString = settings.ConnectionString,
+                Credential = credential
+            });
+        }
 
         protected override void BindClientOptionsToConfiguration(IAzureClientBuilder<ServiceBusClient, ServiceBusClientOptions> clientBuilder, IConfiguration configuration)
         {
